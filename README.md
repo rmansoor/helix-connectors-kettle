@@ -33,6 +33,14 @@ where the transformation runs:
   `POST api/connectors/v1/connections/resolve` as the signed-in user, with their password or browser sign-in. The
   server answers only for connections that user may use. The details stay in memory, and the transformation and its
   file keep only the name.
+- **On a Tray or Carte worker, for a run the Helix server sent:** from the server, through the run's grant (CWBA-624d).
+  The run carries `HELIX_RUN_GRANT`, `HELIX_RUN_ID` and `HELIX_SERVER_URL`. The connection's URL carries
+  `${HELIX_RUN_ID}`, which Kettle fills in from the step's variables, so the driver knows which run's grant to use.
+  - The first call binds the grant to a key made for the run. Binding uses the grant up; every later call is signed
+    with that key.
+  - The server answers as the run's owner, for the connections the grant covers.
+  - A connection whose "Usable by workers" switch is off is refused.
+  - Plugins get a run's client with `WorkerGrants.client(variables)`.
 - **Anywhere else, or when the server has no such connection for that user:** from the connection's own host,
   database and settings.
 

@@ -41,7 +41,7 @@ public final class ConnectorUrls {
         own = "";
       }
     }
-    return ReferenceUrls.of( b.typeId(), name, own );
+    return ReferenceUrls.withRun( b.typeId(), name, own );
   }
 
   private static boolean hasSettings( String host, String database, Properties attributes ) {

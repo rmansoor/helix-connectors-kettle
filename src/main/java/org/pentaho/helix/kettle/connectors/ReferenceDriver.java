@@ -39,7 +39,7 @@ public final class ReferenceDriver implements Driver {
       .orElseThrow( () -> new SQLException( "The connector type " + ref.typeId() + " isn't installed here", "08001" ) );
     ConnectorRegistry.Connector connector = ConnectorTypes.connector( binding.connectorId() )
       .orElseThrow( () -> new SQLException( "The connector " + binding.connectorId() + " isn't loaded", "08001" ) );
-    Optional<ConnectionResolver> resolver = ref.name().isEmpty() ? Optional.empty() : ConnectorTypes.resolver();
+    Optional<ConnectionResolver> resolver = ref.name().isEmpty() ? Optional.empty() : ConnectorTypes.resolver( ref.run() );
     Optional<ConnectionResolver.Resolved> resolved;
     try {
       resolved = resolver.flatMap( r -> r.resolve( binding.connectorId(), ref.name() ) );
