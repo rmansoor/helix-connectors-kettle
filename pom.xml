@@ -22,6 +22,14 @@
     </license>
   </licenses>
 
+  <!-- Snapshots only (CWBA-624b-2): the plugin zip, for the Helix server's assembly. No releases yet. -->
+  <distributionManagement>
+    <snapshotRepository>
+      <id>github</id>
+      <url>https://maven.pkg.github.com/rmansoor/helix-connectors-kettle</url>
+    </snapshotRepository>
+  </distributionManagement>
+
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
