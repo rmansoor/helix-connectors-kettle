@@ -33,6 +33,9 @@ final class KettleValues {
   }
 
   /** The Kettle field for a connector's column. */
+  /** The conversion mask of a Kettle Date field that holds a day (a connector's DATE). */
+  static final String DAY = "yyyy-MM-dd";
+
   static ValueMetaInterface field( Column c, String origin ) {
     ValueMetaInterface v = switch ( c.type() ) {
       case STRING, JSON -> new ValueMetaString( c.name() );
@@ -40,7 +43,12 @@ final class KettleValues {
       case DECIMAL -> new ValueMetaBigNumber( c.name() );
       case DOUBLE -> new ValueMetaNumber( c.name() );
       case BOOLEAN -> new ValueMetaBoolean( c.name() );
-      case DATE -> new ValueMetaDate( c.name() );
+      case DATE -> {
+        // Kettle has one Date type: the mask marks a day without a time, so Connector output writes it back as DATE
+        ValueMetaDate d = new ValueMetaDate( c.name() );
+        d.setConversionMask( DAY );
+        yield d;
+      }
       case TIMESTAMP, TIMESTAMP_TZ -> new ValueMetaTimestamp( c.name() );
       case BINARY -> new ValueMetaBinary( c.name() );
     };
@@ -71,7 +79,8 @@ final class KettleValues {
       case ValueMetaInterface.TYPE_NUMBER -> PortableType.DOUBLE;
       case ValueMetaInterface.TYPE_BIGNUMBER -> PortableType.DECIMAL;
       case ValueMetaInterface.TYPE_BOOLEAN -> PortableType.BOOLEAN;
-      case ValueMetaInterface.TYPE_DATE, ValueMetaInterface.TYPE_TIMESTAMP -> PortableType.TIMESTAMP;
+      case ValueMetaInterface.TYPE_DATE -> DAY.equals( v.getConversionMask() ) ? PortableType.DATE : PortableType.TIMESTAMP;
+      case ValueMetaInterface.TYPE_TIMESTAMP -> PortableType.TIMESTAMP;
       case ValueMetaInterface.TYPE_BINARY -> PortableType.BINARY;
       default -> PortableType.STRING;
     };
@@ -100,6 +109,10 @@ final class KettleValues {
         yield b;
       }
       case BOOLEAN -> v.getBoolean( value );
+      case DATE -> {
+        Date d = v.getDate( value );
+        yield d == null ? null : LocalDate.ofInstant( d.toInstant(), ZoneId.systemDefault() );
+      }
       case TIMESTAMP -> {
         Date d = v.getDate( value );
         yield d == null ? null : d instanceof Timestamp ts ? ts.toLocalDateTime()

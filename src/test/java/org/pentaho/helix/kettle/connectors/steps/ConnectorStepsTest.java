@@ -189,7 +189,8 @@ class ConnectorStepsTest {
     assertTrue( asked.contains( "lake READ" ) && asked.contains( "lake WRITE" ), asked.toString() );
     List<Object[]> copied = rows( new Variables(), "people_copy" );
     assertEquals( 3, copied.size() );
-    assertEquals( List.of( 1L, "Ada", java.time.LocalDateTime.of( 1815, 12, 10, 0, 0 ), new BigDecimal( "99.50" ) ),
+    // a DATE stays a DATE through Kettle's one Date type
+    assertEquals( List.of( 1L, "Ada", java.time.LocalDate.of( 1815, 12, 10 ), new BigDecimal( "99.50" ) ),
       List.of( copied.get( 0 ) ) );
     assertEquals( null, copied.get( 2 )[ 3 ] );
     // again with REPLACE: still three rows; with APPEND: six
