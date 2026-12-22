@@ -81,7 +81,7 @@ public class {name}Connector extends {base} implements ConnectorType {{
   @Override
   public String getURL( String hostname, String port, String databaseName ) {{
     String kettles = {kettles};
-    return ConnectorUrls.url( binding, kettles, hostname, port, databaseName, getAttributes() );
+    return ConnectorUrls.url( binding, getName(), kettles, hostname, port, databaseName, getAttributes() );
   }}
 }}
 '''

@@ -36,20 +36,20 @@ final class TestConnectorsUrls {
     // Kettle's own PostgreSQL URL, when the connector's driver takes it
     PostgreSqlConnector pg = new PostgreSqlConnector();
     pg.bind( binding( "jdbc:postgresql:", "POSTGRESQL" ) );
-    assertEquals( "jdbc:postgresql://db.example.com:5433/sales", pg.getURL( "db.example.com", "5433", "sales" ) );
+    assertEquals( "jdbc:postgresql://db.example.com:5433/sales", TestConnectors.own( pg.getURL( "db.example.com", "5433", "sales" ) ) );
 
     // a driver with prefixes of its own: the connector's template, defaults filled in, other settings from attributes
     PostgreSqlConnector other = new PostgreSqlConnector();
     other.bind( binding( "jdbc:pgx:", "POSTGRESQL" ) );
-    assertEquals( "jdbc:pgx://db.example.com:5432/sales?app=helix", other.getURL( "db.example.com", "", "sales" ) );
+    assertEquals( "jdbc:pgx://db.example.com:5432/sales?app=helix", TestConnectors.own( other.getURL( "db.example.com", "", "sales" ) ) );
     Properties attrs = new Properties();
     attrs.setProperty( ConnectorUrls.SETTING_PREFIX + "app", "reports" );
     other.setAttributes( attrs );
-    assertEquals( "jdbc:pgx://db.example.com:5432/sales?app=reports", other.getURL( "db.example.com", "", "sales" ) );
+    assertEquals( "jdbc:pgx://db.example.com:5432/sales?app=reports", TestConnectors.own( other.getURL( "db.example.com", "", "sales" ) ) );
 
     GenericConnector g = new GenericConnector();
     g.bind( binding( "jdbc:pgx:", "GENERIC" ) );
-    assertEquals( "jdbc:pgx://h:1/d?app=helix", g.getURL( "h", "1", "d" ) );
+    assertEquals( "jdbc:pgx://h:1/d?app=helix", TestConnectors.own( g.getURL( "h", "1", "d" ) ) );
     assertEquals( "org.example.Driver", g.getDriverClass() );
   }
 }

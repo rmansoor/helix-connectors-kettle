@@ -37,6 +37,6 @@ public class GenericConnector extends GenericDatabaseMeta implements ConnectorTy
   @Override
   public String getURL( String hostname, String port, String databaseName ) {
     String kettles = null;
-    return ConnectorUrls.url( binding, kettles, hostname, port, databaseName, getAttributes() );
+    return ConnectorUrls.url( binding, getName(), kettles, hostname, port, databaseName, getAttributes() );
   }
 }

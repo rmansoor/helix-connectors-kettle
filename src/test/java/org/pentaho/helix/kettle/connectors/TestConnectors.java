@@ -9,6 +9,11 @@ final class TestConnectors {
   private TestConnectors() {
   }
 
+  /** The connection's own URL inside the reference URL Kettle gets (CWBA-624b). */
+  static String own( String url ) {
+    return ReferenceUrls.parse( url ).orElseThrow( () -> new AssertionError( "not a reference: " + url ) ).own();
+  }
+
   /** A driver jar the build copied outside the test class path. */
   static Path driverJar( String prefix ) throws Exception {
     Path dir = Path.of( System.getProperty( "test.drivers", "target/test-drivers" ) );

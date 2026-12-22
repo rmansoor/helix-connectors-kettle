@@ -78,13 +78,13 @@ class ConnectorTypesTest {
     H2Connector h2 = assertInstanceOf( H2Connector.class, kit.getDatabaseInterface() );
     assertEquals( "CONNECTOR_H2KIT", kit.getPluginId() );
     assertEquals( "org.h2.Driver", h2.getDriverClass() );
-    assertEquals( "jdbc:h2:mem:types", kit.getURL() );
+    assertEquals( "jdbc:h2:mem:types", TestConnectors.own( kit.getURL() ) );
     assertEquals( "CONNECTOR_H2KIT", r.getPluginId( DatabasePluginType.class, kit.getDatabaseInterface() ) );
 
     // a kettleType with no SQL of its own here uses the generic type, still with the connector's driver and URL
     DatabaseMeta generic = connection( "CONNECTOR_H2_GENERIC", "mem:generic" );
     assertInstanceOf( GenericConnector.class, generic.getDatabaseInterface() );
-    assertEquals( "jdbc:h2:mem:generic", generic.getURL() );
+    assertEquals( "jdbc:h2:mem:generic", TestConnectors.own( generic.getURL() ) );
     assertEquals( "CONNECTOR_H2_GENERIC", r.getPluginId( DatabasePluginType.class, generic.getDatabaseInterface() ) );
   }
 
@@ -95,7 +95,7 @@ class ConnectorTypesTest {
       "connection" ) );
     assertEquals( "CONNECTOR_H2KIT", back.getPluginId() );
     assertInstanceOf( H2Connector.class, back.getDatabaseInterface() );
-    assertEquals( "jdbc:h2:mem:xml", back.getURL() );
+    assertEquals( "jdbc:h2:mem:xml", TestConnectors.own( back.getURL() ) );
     DatabaseMeta copy = (DatabaseMeta) kit.clone();
     assertEquals( "CONNECTOR_H2KIT", copy.getPluginId() );
     assertEquals( "org.h2.Driver", copy.getDriverClass() );

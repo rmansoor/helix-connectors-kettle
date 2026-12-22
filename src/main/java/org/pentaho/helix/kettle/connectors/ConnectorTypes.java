@@ -7,9 +7,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import org.pentaho.di.core.database.DatabaseMeta;
+import org.pentaho.di.core.database.DelegatingDriver;
 import org.pentaho.di.core.exception.KettlePluginException;
 import org.pentaho.di.core.logging.LogChannel;
 import org.pentaho.di.core.logging.LogChannelInterface;
@@ -17,6 +21,8 @@ import org.pentaho.di.core.plugins.DatabasePluginType;
 import org.pentaho.di.core.plugins.PluginInterface;
 import org.pentaho.di.core.plugins.PluginRegistry;
 import org.pentaho.helix.plugins.connector.ConnectorDescriptor;
+import org.pentaho.helix.plugins.connector.runtime.ConnectionResolver;
+import org.pentaho.helix.plugins.connector.runtime.ConnectorHost;
 import org.pentaho.helix.plugins.connector.runtime.ConnectorRegistry;
 
 /**
@@ -28,13 +34,24 @@ import org.pentaho.helix.plugins.connector.runtime.ConnectorRegistry;
  *
  * <p>A connector type's id is the platform's connection type, {@code CONNECTOR_<ID>}, so a connection saved on the
  * server is the same type in a transformation.
+ *
+ * <p>Inside a host that loaded connectors itself (the Helix server, through {@link ConnectorHost}), the host's
+ * connectors are used and none is loaded here; the types follow the host's changes. With the host's
+ * {@link ConnectionResolver}, a connection's details come from the host when it opens (CWBA-624b,
+ * {@link ReferenceDriver}).
  */
 public final class ConnectorTypes {
 
   private static final LogChannelInterface LOG = new LogChannel( "Helix connectors" );
 
   private static ConnectorRegistry registry;
+  /** Whether {@link #registry} was loaded here, and so is closed here. */
+  private static boolean ownRegistry;
   private static final Map<String, ConnectorDatabasePlugin> registered = new TreeMap<>();
+  private static List<Path> lastBases = List.of();
+  private static Path lastDrivers;
+  private static DelegatingDriver referenceDriver;
+  private static final Runnable HOST_CHANGED = ConnectorTypes::hostChanged;
 
   private ConnectorTypes() {
   }
@@ -49,6 +66,23 @@ public final class ConnectorTypes {
   public static synchronized Map<String, ConnectorBinding> register( List<Path> pluginBases, Path drivers )
     throws IOException {
     unregister();
+    lastBases = List.copyOf( pluginBases );
+    lastDrivers = drivers;
+    ConnectorHost.addListener( HOST_CHANGED );
+    registerReferenceDriver();
+    Optional<ConnectorRegistry> host = ConnectorHost.registry();
+    if ( host.isPresent() ) {
+      registry = host.get();
+      ownRegistry = false;
+      LOG.logBasic( "Using the connectors of the host" );
+    } else {
+      registry = load( pluginBases, drivers );
+      ownRegistry = true;
+    }
+    return registerTypes();
+  }
+
+  private static ConnectorRegistry load( List<Path> pluginBases, Path drivers ) throws IOException {
     List<Path> plugins = new ArrayList<>();
     for ( Path base : pluginBases ) {
       if ( !Files.isDirectory( base ) ) {
@@ -65,13 +99,17 @@ public final class ConnectorTypes {
     plugins.sort( null );
     ConnectorRegistry.Options options = new ConnectorRegistry.Options( ConnectorTypes.class.getClassLoader(),
       ConnectorRegistry.SHARED_PACKAGES, true );
-    registry = ConnectorRegistry.loadPlugins( plugins, drivers, options );
-    for ( ConnectorRegistry.Problem p : registry.problems() ) {
+    ConnectorRegistry loaded = ConnectorRegistry.loadPlugins( plugins, drivers, options );
+    for ( ConnectorRegistry.Problem p : loaded.problems() ) {
       LOG.logError( "The connector " + p.connectorId() + " in " + p.where() + " can't be used: " + p.message() );
     }
-    for ( ConnectorRegistry.Waiting w : registry.waiting() ) {
+    for ( ConnectorRegistry.Waiting w : loaded.waiting() ) {
       LOG.logBasic( "The connector " + w.descriptor().id() + " waits for its driver files in " + w.drivers() );
     }
+    return loaded;
+  }
+
+  private static Map<String, ConnectorBinding> registerTypes() {
     PluginRegistry kettle = PluginRegistry.getInstance();
     Map<String, ConnectorBinding> out = new TreeMap<>();
     for ( ConnectorRegistry.Connector c : registry.connectors() ) {
@@ -106,18 +144,79 @@ public final class ConnectorTypes {
     return out;
   }
 
-  /** Removes the types this class registered and closes the connectors' class loaders. */
+  /** Removes the types this class registered and closes the connectors' class loaders it loaded. */
   public static synchronized void unregister() {
+    ConnectorHost.removeListener( HOST_CHANGED );
+    removeTypes();
+    if ( registry != null && ownRegistry ) {
+      registry.close();
+    }
+    registry = null;
+    if ( referenceDriver != null ) {
+      try {
+        DriverManager.deregisterDriver( referenceDriver );
+      } catch ( SQLException e ) {
+        LOG.logError( "The connection reference driver couldn't be removed: " + e.getMessage() );
+      }
+      referenceDriver = null;
+    }
+    DatabaseMeta.clearDatabaseInterfacesMap();
+  }
+
+  private static void removeTypes() {
     PluginRegistry kettle = PluginRegistry.getInstance();
     for ( PluginInterface p : registered.values() ) {
       kettle.removePlugin( DatabasePluginType.class, p );
     }
     registered.clear();
-    if ( registry != null ) {
-      registry.close();
-      registry = null;
+  }
+
+  /** The host set new connectors or added some: the types follow. */
+  private static synchronized void hostChanged() {
+    try {
+      Optional<ConnectorRegistry> host = ConnectorHost.registry();
+      if ( host.isPresent() && host.get() == registry ) {
+        removeTypes();
+        registerTypes(); // connectors added to the same registry
+      } else {
+        register( lastBases, lastDrivers );
+      }
+    } catch ( IOException | RuntimeException e ) {
+      LOG.logError( "The connector types couldn't follow the host's connectors: " + e.getMessage(), e );
     }
-    DatabaseMeta.clearDatabaseInterfacesMap();
+  }
+
+  /**
+   * Kettle opens connections through {@link DriverManager}, which only lets a caller use drivers its own class loader
+   * can see: so the reference driver is registered wrapped in Kettle's {@link DelegatingDriver}, the same way Kettle
+   * registers the drivers of database plugins.
+   */
+  private static void registerReferenceDriver() {
+    if ( referenceDriver != null ) {
+      return;
+    }
+    try {
+      DelegatingDriver d = new DelegatingDriver( new ReferenceDriver() );
+      DriverManager.registerDriver( d );
+      referenceDriver = d;
+    } catch ( SQLException e ) {
+      LOG.logError( "The connection reference driver couldn't be registered: " + e.getMessage() );
+    }
+  }
+
+  /** The binding of a registered connector type. */
+  public static synchronized Optional<ConnectorBinding> binding( String typeId ) {
+    return Optional.ofNullable( registered.get( typeId ) ).map( ConnectorDatabasePlugin::binding );
+  }
+
+  /** A loaded connector, by its id. */
+  public static synchronized Optional<ConnectorRegistry.Connector> connector( String connectorId ) {
+    return registry == null ? Optional.empty() : registry.connector( connectorId );
+  }
+
+  /** Who supplies connections' details by name: the host's resolver, if the host set one. */
+  public static Optional<ConnectionResolver> resolver() {
+    return ConnectorHost.resolver();
   }
 
   /** The connectors loaded, for the steps of native connectors and for tests. */

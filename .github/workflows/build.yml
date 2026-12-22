@@ -93,7 +93,8 @@ jobs:
           HELIX_TEST_PG_DB: helix
           HELIX_TEST_PG_USER: helix
           HELIX_TEST_PG_PASSWORD: helix-ci-only
-        run: mvn -B -ntp verify
+        # -U: the cached Maven repository may hold an older helix-plugin-core snapshot
+        run: mvn -B -ntp -U verify
 
       - name: Generated types are up to date
         run: |
