@@ -1,0 +1,46 @@
+package org.pentaho.helix.kettle.connectors;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.pentaho.di.core.Const;
+import org.pentaho.di.core.annotations.KettleLifecyclePlugin;
+import org.pentaho.di.core.lifecycle.KettleLifecycleListener;
+import org.pentaho.di.core.lifecycle.LifecycleException;
+import org.pentaho.di.core.logging.LogChannel;
+import org.pentaho.di.core.plugins.PluginFolder;
+import org.pentaho.di.core.plugins.PluginFolderInterface;
+
+/**
+ * At Kettle's start (Spoon, Pan, Kitchen, Carte), registers the connector types of the installed connector plugins
+ * (CWBA-624). A connector that can't load is logged and left out; Kettle starts either way.
+ *
+ * <p>Customer-supplied drivers come from {@code HELIX_CONNECTOR_DRIVERS} (a Kettle variable or system property), by
+ * default {@code connector-drivers} next to the first plugins folder: one folder per connector id.
+ */
+@KettleLifecyclePlugin( id = "HelixConnectors", name = "Helix connectors" )
+public class HelixConnectorsLifecycle implements KettleLifecycleListener {
+
+  public static final String DRIVERS = "HELIX_CONNECTOR_DRIVERS";
+
+  @Override
+  public void onEnvironmentInit() throws LifecycleException {
+    try {
+      List<Path> bases = new ArrayList<>();
+      for ( PluginFolderInterface f : PluginFolder.populateFolders( null ) ) {
+        bases.add( Path.of( f.getFolder() ).toAbsolutePath().normalize() );
+      }
+      String d = Const.NVL( System.getProperty( DRIVERS ), System.getenv( DRIVERS ) );
+      Path drivers = d != null && !d.isBlank() ? Path.of( d )
+        : bases.isEmpty() ? null : bases.get( 0 ).resolveSibling( "connector-drivers" );
+      ConnectorTypes.register( bases, drivers );
+    } catch ( Exception | LinkageError e ) {
+      new LogChannel( "Helix connectors" ).logError( "Connector types couldn't be registered: " + e.getMessage(), e );
+    }
+  }
+
+  @Override
+  public void onEnvironmentShutdown() {
+    ConnectorTypes.unregister();
+  }
+}

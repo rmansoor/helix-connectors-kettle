@@ -1,0 +1,111 @@
+name: helix-connectors-kettle
+
+# Builds and tests the Kettle side of Helix connector plugins (CWBA-624) against Kettle helix/11.1. The unit tests run
+# on H2; the integration test installs the packaged plugin into a Kettle plugins folder, and also runs against the
+# PostgreSQL service below. Kettle and helix-plugin-core come from the public GitHub Packages registry, which still
+# asks for a token: the run's own GITHUB_TOKEN (packages: read) is enough.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: helix-connectors-kettle-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: helix
+          POSTGRES_USER: helix
+          POSTGRES_PASSWORD: helix-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U helix"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # Everything except Maven Central comes from the GitHub Packages registry (rmansoor's packages, Kettle 11.1
+      # included). The token stays in an environment variable; settings.xml only refers to it.
+      - name: Write Maven settings
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings>
+            <servers>
+              <server>
+                <id>github-packages</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+            </servers>
+            <mirrors>
+              <mirror>
+                <id>github-packages</id>
+                <mirrorOf>*,!central,!github-packages</mirrorOf>
+                <url>https://maven.pkg.github.com/rmansoor/pentaho-platform</url>
+              </mirror>
+            </mirrors>
+            <profiles>
+              <profile>
+                <id>github-packages</id>
+                <repositories>
+                  <repository>
+                    <id>github-packages</id>
+                    <url>https://maven.pkg.github.com/rmansoor/pentaho-platform</url>
+                    <snapshots><enabled>true</enabled></snapshots>
+                  </repository>
+                </repositories>
+              </profile>
+            </profiles>
+            <activeProfiles>
+              <activeProfile>github-packages</activeProfile>
+            </activeProfiles>
+          </settings>
+          XML
+
+      - name: Build and test
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HELIX_TEST_PG_HOST: localhost
+          HELIX_TEST_PG_PORT: '5432'
+          HELIX_TEST_PG_DB: helix
+          HELIX_TEST_PG_USER: helix
+          HELIX_TEST_PG_PASSWORD: helix-ci-only
+        run: mvn -B -ntp verify
+
+      - name: Generated types are up to date
+        run: |
+          python3 scripts/gen-types.py
+          git diff --exit-code -- src/main/java
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: helix-connectors-kettle
+          path: |
+            target/*-plugin.zip
+            target/surefire-reports/
+            target/failsafe-reports/
+          if-no-files-found: ignore

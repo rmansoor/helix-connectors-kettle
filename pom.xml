@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <!--
+  helix-connectors-kettle (CWBA-624): the Kettle side of Helix connector plugins. One Kettle plugin that gives Kettle
+  (Spoon, Pan, Kitchen, Carte and the server's own Kettle) a database type per installed connector, its driver loaded
+  from the connector's own class loader, never from Kettle's lib folder.
+  Built for Kettle helix/11.1 only.
+  -->
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>org.pentaho.helix</groupId>
+  <artifactId>helix-connectors-kettle</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <name>Helix connectors for Kettle</name>
+  <url>https://github.com/rmansoor/helix-connectors-kettle</url>
+
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+    </license>
+  </licenses>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>17</maven.compiler.release>
+    <kettle.version>11.1.0.0-SNAPSHOT</kettle.version>
+    <helix-plugin-core.version>0.1.0-SNAPSHOT</helix-plugin-core.version>
+    <junit.version>5.10.2</junit.version>
+    <!-- Drivers the tests put in connector folders, never on the test class path. -->
+    <h2.version>2.3.232</h2.version>
+    <postgresql.version>42.7.5</postgresql.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>pentaho-kettle</groupId>
+      <artifactId>kettle-core</artifactId>
+      <version>${kettle.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>pentaho-kettle</groupId>
+      <artifactId>kettle-engine</artifactId>
+      <version>${kettle.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.pentaho.helix</groupId>
+      <artifactId>helix-plugin-core</artifactId>
+      <version>${helix-plugin-core.version}</version>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.8.1</version>
+        <executions>
+          <!-- The test connectors' drivers, outside the test class path: the tests prove Kettle never needs them there. -->
+          <execution>
+            <id>test-drivers</id>
+            <phase>generate-test-resources</phase>
+            <goals><goal>copy</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/test-drivers</outputDirectory>
+              <artifactItems>
+                <artifactItem>
+                  <groupId>com.h2database</groupId>
+                  <artifactId>h2</artifactId>
+                  <version>${h2.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.postgresql</groupId>
+                  <artifactId>postgresql</artifactId>
+                  <version>${postgresql.version}</version>
+                </artifactItem>
+              </artifactItems>
+            </configuration>
+          </execution>
+          <!-- What the Kettle plugin folder needs besides this jar: helix-plugin-core and what Kettle doesn't have. -->
+          <execution>
+            <id>plugin-lib</id>
+            <phase>package</phase>
+            <goals><goal>copy-dependencies</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/plugin/helix-connectors-kettle/lib</outputDirectory>
+              <includeScope>runtime</includeScope>
+              <excludeGroupIds>com.fasterxml.jackson.core,org.yaml</excludeGroupIds>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.2</version>
+        <configuration>
+          <additionalClasspathElements>
+            <additionalClasspathElement>${project.basedir}/src/test/unit-resources</additionalClasspathElement>
+          </additionalClasspathElements>
+          <systemPropertyVariables>
+            <test.drivers>${project.build.directory}/test-drivers</test.drivers>
+            <h2.version>${h2.version}</h2.version>
+            <postgresql.version>${postgresql.version}</postgresql.version>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+      <!-- target/helix-connectors-kettle-<version>-plugin.zip: plugins/helix-connectors-kettle for Kettle. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-assembly-plugin</artifactId>
+        <version>3.7.1</version>
+        <executions>
+          <execution>
+            <id>plugin-zip</id>
+            <phase>package</phase>
+            <goals><goal>single</goal></goals>
+            <configuration>
+              <descriptors><descriptor>src/assembly/plugin.xml</descriptor></descriptors>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!--
+      The integration test runs Kettle the way Spoon, Pan and Carte do: this plugin and helix-plugin-core are not on
+      the class path, only in a plugin folder made from the packaged jar and target/plugin/.../lib.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <version>3.5.2</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <classesDirectory>${project.build.directory}/no-plugin-classes</classesDirectory>
+          <classpathDependencyExcludes>
+            <classpathDependencyExclude>org.pentaho.helix:helix-plugin-core</classpathDependencyExclude>
+          </classpathDependencyExcludes>
+          <systemPropertyVariables>
+            <test.drivers>${project.build.directory}/test-drivers</test.drivers>
+            <plugin.jar>${project.build.directory}/${project.build.finalName}.jar</plugin.jar>
+            <plugin.lib>${project.build.directory}/plugin/helix-connectors-kettle/lib</plugin.lib>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
