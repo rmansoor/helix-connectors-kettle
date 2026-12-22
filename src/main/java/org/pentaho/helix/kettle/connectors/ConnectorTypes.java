@@ -223,9 +223,12 @@ public final class ConnectorTypes {
     return registry == null ? Optional.empty() : registry.connector( connectorId );
   }
 
-  /** Who supplies connections' details by name: the host's resolver, if the host set one. */
+  /**
+   * Who supplies connections' details by name: the host's resolver, if the host set one (inside the server), else the
+   * server of the repository the PDI designer is connected to (CWBA-624c).
+   */
   public static Optional<ConnectionResolver> resolver() {
-    return ConnectorHost.resolver();
+    return ConnectorHost.resolver().or( DesignerConnections::resolver );
   }
 
   /** The connectors loaded, for the steps of native connectors and for tests. */

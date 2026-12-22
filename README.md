@@ -22,6 +22,20 @@ Built for Kettle helix/11.1 only. Apache License 2.0.
   `urlPrefixes`.
 - A connector that can't load is logged and left out; Kettle starts either way.
 
+### Connections by name
+
+A connection of a connector's type opens through a reference to its name. Where its details come from depends on
+where the transformation runs:
+
+- **Inside the Helix server:** from the server's saved connection of that name, read as the run's user. A scheduled
+  run uses its owner.
+- **In the PDI designer signed in to a Helix server's repository:** from that server. The designer asks
+  `POST api/connectors/v1/connections/resolve` as the signed-in user, with their password or browser sign-in. The
+  server answers only for connections that user may use. The details stay in memory, and the transformation and its
+  file keep only the name.
+- **Anywhere else, or when the server has no such connection for that user:** from the connection's own host,
+  database and settings.
+
 Customer-supplied drivers (connectors with `"driver": {"source": "customer"}`) come from the folder named by
 `HELIX_CONNECTOR_DRIVERS` (system property or environment variable), by default `connector-drivers` next to the first
 plugins folder, one folder per connector id.
