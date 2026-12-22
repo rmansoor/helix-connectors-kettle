@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: helix-connectors-kettle-${{ github.event_name }}-${{ github.ref }}
@@ -23,6 +22,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     timeout-minutes: 20
     services:
       postgres:
@@ -109,3 +111,77 @@ jobs:
             target/surefire-reports/
             target/failsafe-reports/
           if-no-files-found: ignore
+
+  # CWBA-624b-2: each green push to main publishes the jar and the plugin zip (classifier plugin) as a SNAPSHOT to
+  # GitHub Packages, where the Helix server's assembly takes the zip for system/kettle/plugins. Snapshots only: a
+  # release needs the user's go.
+  snapshot:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: helix-connectors-kettle-snapshot
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Write Maven settings
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings>
+            <servers>
+              <server>
+                <id>github-packages</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+              <server>
+                <id>github</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+            </servers>
+            <mirrors>
+              <mirror>
+                <id>github-packages</id>
+                <mirrorOf>*,!central,!github-packages,!github</mirrorOf>
+                <url>https://maven.pkg.github.com/rmansoor/pentaho-platform</url>
+              </mirror>
+            </mirrors>
+            <profiles>
+              <profile>
+                <id>github-packages</id>
+                <repositories>
+                  <repository>
+                    <id>github-packages</id>
+                    <url>https://maven.pkg.github.com/rmansoor/pentaho-platform</url>
+                    <snapshots><enabled>true</enabled></snapshots>
+                  </repository>
+                </repositories>
+              </profile>
+            </profiles>
+            <activeProfiles>
+              <activeProfile>github-packages</activeProfile>
+            </activeProfiles>
+          </settings>
+          XML
+      - name: Version is a snapshot
+        run: |
+          v=$(mvn -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)
+          echo "version $v"
+          case "$v" in *-SNAPSHOT) ;; *) echo "::error::only snapshots are published here"; exit 1;; esac
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Publish the snapshot
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mvn -B -ntp -DskipTests deploy

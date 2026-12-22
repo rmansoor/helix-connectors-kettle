@@ -43,6 +43,12 @@ import org.pentaho.helix.plugins.connector.runtime.ConnectorRegistry;
 public final class ConnectorTypes {
 
   private static final LogChannelInterface LOG = new LogChannel( "Helix connectors" );
+  /**
+   * The start-up summary also goes to SLF4J under this name, so a host whose log hides Kettle's own messages (the Helix
+   * server logs org.pentaho at ERROR) can show it.
+   */
+  public static final String LOGGER = "org.pentaho.helix.connectors.kettle";
+  private static final org.slf4j.Logger SLF4J = org.slf4j.LoggerFactory.getLogger( LOGGER );
 
   private static ConnectorRegistry registry;
   /** Whether {@link #registry} was loaded here, and so is closed here. */
@@ -141,6 +147,9 @@ public final class ConnectorTypes {
     }
     DatabaseMeta.clearDatabaseInterfacesMap();
     LOG.logBasic( out.isEmpty() ? "No connector types" : "Connector types: " + String.join( ", ", out.keySet() ) );
+    SLF4J.info( "Helix connectors for Kettle: {} connector type(s) from {}{}", out.size(),
+      ownRegistry ? "Kettle's plugin folders" : "the host's connectors",
+      out.isEmpty() ? "" : ": " + String.join( ", ", out.keySet() ) );
     return out;
   }
 
