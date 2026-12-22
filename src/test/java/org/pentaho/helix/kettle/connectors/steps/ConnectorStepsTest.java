@@ -204,7 +204,9 @@ class ConnectorStepsTest {
     // the transformation and its log keep the name only
     String xml = meta.getXML();
     String log = KettleLogStore.getAppender().getBuffer( t.getLogChannelId(), true ).toString();
-    assertTrue( xml.contains( "<connection>lake</connection>" ) );
+    // its own tag: tools that read <connection> as a database connection (run copies, repositories) leave it alone
+    assertTrue( xml.contains( "<connector_connection>lake</connector_connection>" ) );
+    assertFalse( xml.contains( "<connection>" ) );
     for ( String text : List.of( xml, log ) ) {
       assertFalse( text.contains( SECRET ), "the secret leaked" );
       assertFalse( text.contains( "server" ) && text.contains( "<store>" ), "a setting leaked" );

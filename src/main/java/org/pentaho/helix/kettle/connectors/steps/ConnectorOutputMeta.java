@@ -101,7 +101,7 @@ public class ConnectorOutputMeta extends BaseStepMeta implements StepMetaInterfa
   @Override
   public String getXML() throws KettleException {
     StringBuilder x = new StringBuilder();
-    x.append( XMLHandler.addTagValue( "connection", connection ) );
+    x.append( XMLHandler.addTagValue( "connector_connection", connection ) );
     x.append( XMLHandler.addTagValue( "namespace", namespace ) );
     x.append( XMLHandler.addTagValue( "table", table ) );
     x.append( XMLHandler.addTagValue( "mode", mode ) );
@@ -115,7 +115,7 @@ public class ConnectorOutputMeta extends BaseStepMeta implements StepMetaInterfa
 
   @Override
   public void loadXML( Node step, List<DatabaseMeta> databases, IMetaStore metaStore ) throws KettleXMLException {
-    connection = XMLHandler.getTagValue( step, "connection" );
+    connection = XMLHandler.getTagValue( step, "connector_connection" );
     namespace = XMLHandler.getTagValue( step, "namespace" );
     table = XMLHandler.getTagValue( step, "table" );
     mode = XMLHandler.getTagValue( step, "mode" );
@@ -134,7 +134,7 @@ public class ConnectorOutputMeta extends BaseStepMeta implements StepMetaInterfa
   @Override
   public void readRep( Repository rep, IMetaStore metaStore, ObjectId step, List<DatabaseMeta> databases )
     throws KettleException {
-    connection = rep.getStepAttributeString( step, "connection" );
+    connection = rep.getStepAttributeString( step, "connector_connection" );
     namespace = rep.getStepAttributeString( step, "namespace" );
     table = rep.getStepAttributeString( step, "table" );
     mode = rep.getStepAttributeString( step, "mode" );
@@ -147,7 +147,7 @@ public class ConnectorOutputMeta extends BaseStepMeta implements StepMetaInterfa
 
   @Override
   public void saveRep( Repository rep, IMetaStore metaStore, ObjectId trans, ObjectId step ) throws KettleException {
-    rep.saveStepAttribute( trans, step, "connection", connection );
+    rep.saveStepAttribute( trans, step, "connector_connection", connection );
     rep.saveStepAttribute( trans, step, "namespace", namespace );
     rep.saveStepAttribute( trans, step, "table", table );
     rep.saveStepAttribute( trans, step, "mode", mode );
