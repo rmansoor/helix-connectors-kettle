@@ -185,4 +185,4 @@ jobs:
       - name: Publish the snapshot
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: mvn -B -ntp -DskipTests deploy
+        run: mvn -B -ntp -U -DskipTests deploy
