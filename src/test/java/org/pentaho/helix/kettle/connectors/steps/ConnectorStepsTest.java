@@ -181,7 +181,7 @@ class ConnectorStepsTest {
     ConnectorHost.setNativeResolver( ( name, access ) -> {
       asked.add( name + " " + access );
       return "lake".equals( name ) ? Optional.of( new NativeConnectionResolver.Resolved( "memkit",
-        Map.of( "store", "server" ), Map.of( "token", SECRET ) ) ) : Optional.empty();
+        Map.of( "store", "server", "HELIX_USABLE_BY_WORKERS", "Y" ), Map.of( "token", SECRET ) ) ) : Optional.empty();
     } );
     TransMeta meta = copy( "people", "people_copy", "REPLACE" );
     Trans t = run( meta, new Variables() );

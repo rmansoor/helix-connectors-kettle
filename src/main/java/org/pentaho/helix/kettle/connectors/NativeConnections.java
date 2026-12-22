@@ -100,7 +100,7 @@ public final class NativeConnections {
     }
     Duration timeout = timeout( connector );
     Map<String, String> secrets = r.secrets();
-    ConnectorSession session = in( connector.classLoader(), () -> source.open( new ConnectionSettings( r.settings() ),
+    ConnectorSession session = in( connector.classLoader(), () -> source.open( new ConnectionSettings( connectorSettings( r.settings() ) ),
       secrets::get, ConnectorContext.of( timeout ) ) );
     return new Open( session, connector.classLoader(), name );
   }
@@ -123,6 +123,15 @@ public final class NativeConnections {
     } finally {
       t.setContextClassLoader( before );
     }
+  }
+
+  /** Helix's own "Usable by workers" setting is the server's to check, never the connector's. */
+  static final String USABLE_BY_WORKERS = "HELIX_USABLE_BY_WORKERS";
+
+  static java.util.Map<String, String> connectorSettings( java.util.Map<String, String> settings ) {
+    java.util.Map<String, String> s = new java.util.LinkedHashMap<>( settings );
+    s.remove( USABLE_BY_WORKERS );
+    return s;
   }
 
   /** A server's answer: {@code {"connector": id, "settings": {...}, "secrets": {...}}}. */

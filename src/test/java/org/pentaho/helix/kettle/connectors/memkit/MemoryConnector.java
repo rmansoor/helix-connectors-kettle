@@ -35,6 +35,9 @@ public class MemoryConnector implements SourceConnector {
 
   @Override
   public ConnectorSession open( ConnectionSettings settings, SecretResolver secrets, ConnectorContext context ) {
+    if ( settings.values().keySet().stream().anyMatch( k -> k.startsWith( "HELIX_" ) ) ) {
+      throw new ConnectorException( ConnectorException.Reason.CONFIG, "a Helix setting reached the connector" );
+    }
     String store = settings.required( "store" );
     if ( !"s3cret-token".equals( secrets.secret( "token" ) ) ) {
       throw new ConnectorException( ConnectorException.Reason.AUTH, "the token is wrong" );
