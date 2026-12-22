@@ -73,6 +73,10 @@ class KettlePluginFolderIT {
     assertNotNull( PluginRegistry.getInstance().getPlugin(
       org.pentaho.di.core.extension.ExtensionPointPluginType.class, "HelixConnectorsRepositoryChanging" ),
       "the designer's repository hook is registered" );
+    // CWBA-624e: the steps of native connectors
+    for ( String id : new String[] { "HelixConnectorInput", "HelixConnectorOutput" } ) {
+      assertNotNull( PluginRegistry.getInstance().getPlugin( org.pentaho.di.core.plugins.StepPluginType.class, id ), id );
+    }
     // CWBA-624d: the run grant hooks for workers
     for ( String id : new String[] { "HelixRunGrantStep", "HelixRunGrantJobStart", "HelixRunGrantTransFinish",
       "HelixRunGrantJobFinish" } ) {
