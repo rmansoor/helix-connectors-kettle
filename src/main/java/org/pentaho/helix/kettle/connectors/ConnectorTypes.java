@@ -231,6 +231,19 @@ public final class ConnectorTypes {
     return ConnectorHost.resolver().or( DesignerConnections::resolver );
   }
 
+  /**
+   * Who supplies the details of a connection opened for a run (CWBA-624d): inside the server, the server; on a worker,
+   * the server through the run's grant; in the designer, the repository's server.
+   */
+  public static Optional<ConnectionResolver> resolver( String runId ) {
+    Optional<ConnectionResolver> host = ConnectorHost.resolver();
+    if ( host.isPresent() || runId == null || runId.isEmpty() ) {
+      return host.or( DesignerConnections::resolver );
+    }
+    return WorkerGrants.client( runId ).<ConnectionResolver>map( GrantConnections::new )
+      .or( DesignerConnections::resolver );
+  }
+
   /** The connectors loaded, for the steps of native connectors and for tests. */
   public static synchronized ConnectorRegistry registry() {
     return registry;

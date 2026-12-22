@@ -68,11 +68,17 @@ class KettlePluginFolderIT {
       "the lifecycle plugin registered no type for the h2kit connector" );
     DatabaseMeta meta = new DatabaseMeta( "h2kit", "CONNECTOR_H2KIT", "Native", "", "mem:it;DB_CLOSE_DELAY=-1", "",
       "sa", "" );
-    assertTrue( meta.getURL().startsWith( "jdbc:helix-connection:CONNECTOR_H2KIT/h2kit/" ), meta.getURL() );
+    assertTrue( meta.getURL().startsWith( "jdbc:helix-connection:CONNECTOR_H2KIT@${HELIX_RUN_ID}/h2kit/" ), meta.getURL() );
     // CWBA-624c: Spoon finds the repository hook in the plugin folder by its annotation
     assertNotNull( PluginRegistry.getInstance().getPlugin(
       org.pentaho.di.core.extension.ExtensionPointPluginType.class, "HelixConnectorsRepositoryChanging" ),
       "the designer's repository hook is registered" );
+    // CWBA-624d: the run grant hooks for workers
+    for ( String id : new String[] { "HelixRunGrantStep", "HelixRunGrantJobStart", "HelixRunGrantTransFinish",
+      "HelixRunGrantJobFinish" } ) {
+      assertNotNull( PluginRegistry.getInstance().getPlugin(
+        org.pentaho.di.core.extension.ExtensionPointPluginType.class, id ), id );
+    }
     assertEquals( "CONNECTOR_H2KIT",
       PluginRegistry.getInstance().getPluginId( DatabasePluginType.class, meta.getDatabaseInterface() ) );
     Database db = new Database( null, meta );
