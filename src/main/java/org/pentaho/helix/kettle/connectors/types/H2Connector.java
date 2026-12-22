@@ -37,6 +37,6 @@ public class H2Connector extends H2DatabaseMeta implements ConnectorType {
   @Override
   public String getURL( String hostname, String port, String databaseName ) {
     String kettles = ConnectorUrls.kettles( () -> super.getURL( hostname, port, databaseName ) );
-    return ConnectorUrls.url( binding, kettles, hostname, port, databaseName, getAttributes() );
+    return ConnectorUrls.url( binding, getName(), kettles, hostname, port, databaseName, getAttributes() );
   }
 }

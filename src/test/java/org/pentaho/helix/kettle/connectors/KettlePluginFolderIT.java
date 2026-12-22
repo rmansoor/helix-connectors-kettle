@@ -68,7 +68,7 @@ class KettlePluginFolderIT {
       "the lifecycle plugin registered no type for the h2kit connector" );
     DatabaseMeta meta = new DatabaseMeta( "h2kit", "CONNECTOR_H2KIT", "Native", "", "mem:it;DB_CLOSE_DELAY=-1", "",
       "sa", "" );
-    assertEquals( "jdbc:h2:mem:it;DB_CLOSE_DELAY=-1", meta.getURL() );
+    assertTrue( meta.getURL().startsWith( "jdbc:helix-connection:CONNECTOR_H2KIT/h2kit/" ), meta.getURL() );
     assertEquals( "CONNECTOR_H2KIT",
       PluginRegistry.getInstance().getPluginId( DatabasePluginType.class, meta.getDatabaseInterface() ) );
     Database db = new Database( null, meta );

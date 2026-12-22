@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Properties;
 import org.pentaho.di.core.database.DatabaseMeta;
 import org.pentaho.helix.kettle.connectors.ConnectorBinding;
+import org.pentaho.helix.kettle.connectors.ReferenceUrls;
 
 /** The URL a connector type gives Kettle (CWBA-624), and what access it offers. */
 public final class ConnectorUrls {
@@ -25,8 +26,34 @@ public final class ConnectorUrls {
    * declare no checked exception on getURL, so the refusal is an {@link IllegalStateException}; Kettle reports it
    * as the connection's error.
    */
-  static String url( ConnectorBinding b, String kettles, String host, String port, String database,
+  static String url( ConnectorBinding b, String name, String kettles, String host, String port, String database,
                      Properties attributes ) {
+    if ( b == null ) {
+      throw new IllegalStateException( "This connection's connector type isn't bound to a connector" );
+    }
+    // CWBA-624b: always through the reference driver, so the connection opens with this connector's driver and, with
+    // a host's resolver, with the details the host has for it
+    String own = "";
+    if ( hasSettings( host, database, attributes ) ) {
+      try {
+        own = ownUrl( b, kettles, host, port, database, attributes );
+      } catch ( IllegalStateException e ) {
+        own = "";
+      }
+    }
+    return ReferenceUrls.of( b.typeId(), name, own );
+  }
+
+  private static boolean hasSettings( String host, String database, Properties attributes ) {
+    if ( host != null && !host.isEmpty() || database != null && !database.isEmpty() ) {
+      return true;
+    }
+    return attributes != null && attributes.stringPropertyNames().stream()
+      .anyMatch( k -> k.startsWith( SETTING_PREFIX ) && !attributes.getProperty( k ).isEmpty() );
+  }
+
+  private static String ownUrl( ConnectorBinding b, String kettles, String host, String port, String database,
+                                Properties attributes ) {
     if ( b == null ) {
       throw new IllegalStateException( "This connection's connector type isn't bound to a connector" );
     }
