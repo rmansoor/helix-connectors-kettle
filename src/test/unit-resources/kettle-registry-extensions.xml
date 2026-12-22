@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- In Kettle the extension is found by its @RegistryPlugin annotation in plugins/helix-connectors-kettle. The unit
+     tests have the plugin on the class path and no plugin folder, so they list it here; the integration test
+     (KettlePluginFolderIT) doesn't see this file and finds it the way Kettle does.
+     (PluginRegistryPluginType.registerNative registers nothing.) -->
+<registry-extensions>
+  <registry-extension id="HelixConnectorTypes">
+    <description>Helix connector types</description>
+    <classname>org.pentaho.helix.kettle.connectors.ConnectorRegistryExtension</classname>
+  </registry-extension>
+</registry-extensions>
