@@ -163,6 +163,11 @@ class ConnectorTypesTest {
   }
 
   @Test
+  void aConnectorsOwnSettingsAlwaysReachTheDriver() throws Exception {
+    TestConnectorsSettings.check();
+  }
+
+  @Test
   void aTypeThatIsntInstalledIsUnknownToKettle() {
     assertNull( PluginRegistry.getInstance().getPlugin( DatabasePluginType.class, "CONNECTOR_NOT_INSTALLED" ) );
     assertThrows( KettleException.class, () -> DatabaseMeta.getDatabaseInterface( "CONNECTOR_NOT_INSTALLED" ) );

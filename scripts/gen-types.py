@@ -44,6 +44,7 @@ def type_class(kt, base, name):
     kettles = "null" if kt == "GENERIC" else "ConnectorUrls.kettles( () -> super.getURL( hostname, port, databaseName ) )"
     return f'''package org.pentaho.helix.kettle.connectors.types;
 
+import java.util.Map;
 import org.pentaho.di.core.database.{base};
 import org.pentaho.helix.kettle.connectors.ConnectorBinding;
 import org.pentaho.helix.kettle.connectors.ConnectorType;
@@ -52,6 +53,8 @@ import org.pentaho.helix.kettle.connectors.ConnectorType;
 public class {name}Connector extends {base} implements ConnectorType {{
 
   private ConnectorBinding binding;
+  /** Whether the last URL was Kettle's own: only then do Kettle's options belong in it. */
+  private transient boolean kettlesUrl;
 
   @Override
   public ConnectorBinding connectorBinding() {{
@@ -81,7 +84,23 @@ public class {name}Connector extends {base} implements ConnectorType {{
   @Override
   public String getURL( String hostname, String port, String databaseName ) {{
     String kettles = {kettles};
+    kettlesUrl = ConnectorUrls.isKettles( binding, kettles );
     return ConnectorUrls.url( binding, getName(), kettles, hostname, port, databaseName, getAttributes() );
+  }}
+
+  /**
+   * Kettle appends its options in its own syntax: right for Kettle's URL, wrong for the connector's template. With the
+   * template, the options reach the driver as connection properties only.
+   */
+  @Override
+  public boolean supportsOptionsInURL() {{
+    return kettlesUrl && super.supportsOptionsInURL();
+  }}
+
+  /** The connector's own settings, as Kettle options: they reach the driver whichever URL Kettle uses. */
+  @Override
+  public Map<String, String> getExtraOptions() {{
+    return ConnectorUrls.extraOptions( binding, getPluginId(), super.getExtraOptions(), getAttributes() );
   }}
 }}
 '''
