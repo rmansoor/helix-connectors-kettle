@@ -214,6 +214,24 @@ class ConnectorStepsTest {
   }
 
   @Test
+  void stepsSavedBeforeTheirOwnTagStillFindTheirConnectionAndSaveTheNewTag() throws Exception {
+    String old = "<step><name>s</name><connection>lake</connection><table>people</table></step>";
+    String both = "<step><name>s</name><connector_connection>lake</connector_connection><connection>other</connection></step>";
+    ConnectorInputMeta in = new ConnectorInputMeta();
+    in.loadXML( org.pentaho.di.core.xml.XMLHandler.loadXMLString( old, "step" ), List.of(), (org.pentaho.metastore.api.IMetaStore) null );
+    assertEquals( "lake", in.getConnection() );
+    assertTrue( in.getXML().contains( "<connector_connection>lake</connector_connection>" ) );
+    assertFalse( in.getXML().contains( "<connection>" ) );
+    ConnectorOutputMeta out = new ConnectorOutputMeta();
+    out.loadXML( org.pentaho.di.core.xml.XMLHandler.loadXMLString( old, "step" ), List.of(), (org.pentaho.metastore.api.IMetaStore) null );
+    assertEquals( "lake", out.getConnection() );
+    assertTrue( out.getXML().contains( "<connector_connection>lake</connector_connection>" ) );
+    // the new tag wins
+    in.loadXML( org.pentaho.di.core.xml.XMLHandler.loadXMLString( both, "step" ), List.of(), (org.pentaho.metastore.api.IMetaStore) null );
+    assertEquals( "lake", in.getConnection() );
+  }
+
+  @Test
   void onAWorkerTheRunsGrantGivesTheConnectionAndAMissingOneFailsClearly() throws Exception {
     Variables vars = new Variables();
     vars.setVariable( "HELIX_RUN_ID", "run-n1" );

@@ -122,7 +122,7 @@ public class ConnectorInputMeta extends BaseStepMeta implements StepMetaInterfac
 
   @Override
   public void loadXML( Node step, List<DatabaseMeta> databases, IMetaStore metaStore ) throws KettleXMLException {
-    connection = XMLHandler.getTagValue( step, "connector_connection" );
+    connection = KettleValues.connectionTag( step );
     namespace = XMLHandler.getTagValue( step, "namespace" );
     table = XMLHandler.getTagValue( step, "table" );
     limit = XMLHandler.getTagValue( step, "limit" );
@@ -142,6 +142,10 @@ public class ConnectorInputMeta extends BaseStepMeta implements StepMetaInterfac
   public void readRep( Repository rep, IMetaStore metaStore, ObjectId step, List<DatabaseMeta> databases )
     throws KettleException {
     connection = rep.getStepAttributeString( step, "connector_connection" );
+    if ( connection == null ) {
+      // saved before CWBA-624f
+      connection = rep.getStepAttributeString( step, "connection" );
+    }
     namespace = rep.getStepAttributeString( step, "namespace" );
     table = rep.getStepAttributeString( step, "table" );
     limit = rep.getStepAttributeString( step, "limit" );

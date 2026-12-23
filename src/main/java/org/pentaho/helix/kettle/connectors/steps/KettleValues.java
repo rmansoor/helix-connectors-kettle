@@ -33,6 +33,15 @@ final class KettleValues {
   }
 
   /** The Kettle field for a connector's column. */
+  /**
+   * The connection a Connector step names: {@code <connector_connection>}, or for steps saved before CWBA-624f
+   * {@code <connection>}. Saving again writes the new tag.
+   */
+  static String connectionTag( org.w3c.dom.Node step ) {
+    String c = org.pentaho.di.core.xml.XMLHandler.getTagValue( step, "connector_connection" );
+    return c != null ? c : org.pentaho.di.core.xml.XMLHandler.getTagValue( step, "connection" );
+  }
+
   /** The conversion mask of a Kettle Date field that holds a day (a connector's DATE). */
   static final String DAY = "yyyy-MM-dd";
 
