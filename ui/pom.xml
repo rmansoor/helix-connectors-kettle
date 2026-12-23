@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  helix-connectors-kettle-ui (CWBA-757): the PDI designer's dialogs for "Connector input" and "Connector output".
+  Its own build, so helix-connectors-kettle stays free of kettle-ui and SWT. Install the jar in the designer only,
+  in plugins/helix-connectors-kettle/ next to helix-connectors-kettle's jar; Spoon loads the dialogs through that
+  plugin's class loader. Build helix-connectors-kettle first (mvn install in ..).
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>org.pentaho.helix</groupId>
+  <artifactId>helix-connectors-kettle-ui</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <name>Helix connectors for Kettle: designer dialogs</name>
+
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <kettle.version>11.1.0.0-SNAPSHOT</kettle.version>
+    <helix-plugin-core.version>0.1.0-SNAPSHOT</helix-plugin-core.version>
+    <swt.version>3.134.0</swt.version>
+    <swt.artifact>org.eclipse.swt.gtk.linux.x86_64</swt.artifact>
+  </properties>
+
+  <profiles>
+    <profile>
+      <id>mac-aarch64</id>
+      <activation><os><family>mac</family><arch>aarch64</arch></os></activation>
+      <properties><swt.artifact>org.eclipse.swt.cocoa.macosx.aarch64</swt.artifact></properties>
+    </profile>
+    <profile>
+      <id>windows</id>
+      <activation><os><family>windows</family></os></activation>
+      <properties><swt.artifact>org.eclipse.swt.win32.win32.x86_64</swt.artifact></properties>
+    </profile>
+  </profiles>
+
+  <!-- all provided: the designer has them -->
+  <dependencies>
+    <dependency>
+      <groupId>org.pentaho.helix</groupId>
+      <artifactId>helix-connectors-kettle</artifactId>
+      <version>${project.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.pentaho.helix</groupId>
+      <artifactId>helix-plugin-core</artifactId>
+      <version>${helix-plugin-core.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>pentaho-kettle</groupId>
+      <artifactId>kettle-core</artifactId>
+      <version>${kettle.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>pentaho-kettle</groupId>
+      <artifactId>kettle-engine</artifactId>
+      <version>${kettle.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>pentaho-kettle</groupId>
+      <artifactId>kettle-ui-swt</artifactId>
+      <version>${kettle.version}</version>
+      <scope>provided</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>${swt.artifact}</artifactId>
+      <version>${swt.version}</version>
+      <scope>provided</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
+  </dependencies>
+</project>
