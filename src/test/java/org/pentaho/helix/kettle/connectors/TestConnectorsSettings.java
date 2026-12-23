@@ -3,6 +3,7 @@ package org.pentaho.helix.kettle.connectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -55,6 +56,7 @@ final class TestConnectorsSettings {
   static void check() throws Exception {
     // PostgreSQL: Kettle's own URL is used, and sslmode still reaches the driver
     PostgreSqlConnector pg = new PostgreSqlConnector();
+    pg.setPluginId( "CONNECTOR_POSTGRESQL" );
     pg.bind( binding( "postgresql", "org.postgresql.Driver", "jdbc:postgresql://{host}:{port}/{database}",
       "jdbc:postgresql:", "POSTGRESQL",
       "{\"name\":\"sslmode\",\"label\":\"TLS\",\"type\":\"enum\",\"values\":[\"disable\",\"require\"],\"default\":\"require\"},"
@@ -71,7 +73,8 @@ final class TestConnectorsSettings {
     assertNull( p.getProperty( "token" ), "secrets are never options" );
     assertNull( p.getProperty( "host" ) );
     String own = TestConnectors.own( m.getURL() );
-    assertEquals( "jdbc:postgresql://db.example.com:5432/sales", own, "settings are not put in the URL" );
+    assertTrue( own.startsWith( "jdbc:postgresql://db.example.com:5432/sales" ), own );
+    assertFalse( own.contains( "never-passed" ), own );
 
     // the connection's own Kettle option wins; no setting at all means the default
     Properties b = new Properties();
@@ -82,6 +85,7 @@ final class TestConnectorsSettings {
 
     // SQL Server: the plain attribute name, as the server saves its connections
     SqlServerNativeConnector ms = new SqlServerNativeConnector();
+    ms.setPluginId( "CONNECTOR_SQLSERVER" );
     ms.bind( binding( "sqlserver", "com.microsoft.sqlserver.jdbc.SQLServerDriver",
       "jdbc:sqlserver://{host}:{port};databaseName={database}", "jdbc:sqlserver:", "MSSQLNATIVE",
       "{\"name\":\"encrypt\",\"label\":\"Encryption\",\"type\":\"enum\",\"values\":[\"true\",\"false\"],\"default\":\"true\"},"
@@ -92,7 +96,6 @@ final class TestConnectorsSettings {
     Properties sp = sm.getConnectionProperties();
     assertEquals( "true", sp.getProperty( "trustServerCertificate" ) );
     assertEquals( "true", sp.getProperty( "encrypt" ) );
-    assertFalse( TestConnectors.own( sm.getURL() ).contains( "trustServerCertificate" ) );
     assertEquals( "false", meta( ms, new Properties() ).getConnectionProperties().getProperty( "trustServerCertificate" ) );
   }
 }

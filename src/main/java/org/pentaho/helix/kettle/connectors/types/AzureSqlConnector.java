@@ -41,12 +41,7 @@ public class AzureSqlConnector extends AzureSqlDataBaseMeta implements Connector
     return ConnectorUrls.url( binding, getName(), kettles, hostname, port, databaseName, getAttributes() );
   }
 
-  /** The connector's settings reach the driver as connection properties, never in the URL (as on the server). */
-  @Override
-  public boolean supportsOptionsInURL() {
-    return false;
-  }
-
+  /** The connector's own settings, as Kettle options: they reach the driver whichever URL Kettle uses. */
   @Override
   public Map<String, String> getExtraOptions() {
     return ConnectorUrls.extraOptions( binding, getPluginId(), super.getExtraOptions(), getAttributes() );
