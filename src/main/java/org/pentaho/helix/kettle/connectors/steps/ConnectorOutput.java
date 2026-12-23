@@ -55,7 +55,15 @@ public class ConnectorOutput extends BaseStep implements StepInterface {
           : WriteRequest.of( mode );
         data.schema = KettleValues.schema( table, rowMeta );
         request.checkAgainst( data.schema );
-        data.open = NativeConnections.open( this, environmentSubstitute( meta.getConnection() ), Access.WRITE );
+        String name = environmentSubstitute( meta.getConnection() );
+        if ( DatabaseConnections.isDatabase( getTransMeta(), name ) ) {
+          throw new ConnectorException( ConnectorException.Reason.CONFIG, DatabaseConnections.message( name, true ) );
+        }
+        try {
+          data.open = NativeConnections.open( this, name, Access.WRITE );
+        } catch ( ConnectorException e ) {
+          throw DatabaseConnections.explain( e, getTransMeta(), name, true );
+        }
         data.writer = new ConnectorWriter( data.open, table, data.schema, request,
           "Connector output " + getStepname() + "." + getCopy() );
       }

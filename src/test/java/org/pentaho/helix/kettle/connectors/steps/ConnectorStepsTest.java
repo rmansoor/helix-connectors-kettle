@@ -262,4 +262,36 @@ class ConnectorStepsTest {
     assertTrue( log.contains( "There is no connector connection named payroll that you can use for reading" ), log );
     assertFalse( log.contains( GRANT ) );
   }
+
+  @Test
+  void aDatabaseConnectionInAConnectorStepSaysWhichKettleStepToUse() throws Exception {
+    List<String> asked = new ArrayList<>();
+    ConnectorHost.setNativeResolver( ( name, access ) -> {
+      asked.add( name + " " + access );
+      return Optional.empty();
+    } );
+    TransMeta meta = copy( "people", "people_copy", "APPEND" );
+    org.pentaho.di.core.database.DatabaseMeta pg = new org.pentaho.di.core.database.DatabaseMeta();
+    pg.setName( "lake" );
+    meta.addDatabase( pg );
+    Trans t = run( meta, new Variables() );
+    assertEquals( 1, t.getErrors() );
+    String log = KettleLogStore.getAppender().getBuffer( t.getLogChannelId(), true ).toString();
+    assertTrue( log.contains( "The connection lake is a database connection, not a native connector's: use Table input" ),
+      log );
+    // the server is never asked for a database connection
+    assertTrue( asked.isEmpty(), asked.toString() );
+    List<org.pentaho.di.core.CheckResultInterface> remarks = new ArrayList<>();
+    StepMeta write = meta.findStep( "Connector output" );
+    write.getStepMetaInterface().check( remarks, meta, write, null, new String[ 0 ], new String[ 0 ], null,
+      new Variables(), null, null );
+    assertTrue( remarks.stream().anyMatch( r -> r.getText().contains( "use Table output, Insert/Update or Synchronize "
+      + "after merge" ) ), remarks.toString() );
+
+    // not in the transformation (the server's own connection): the server's "no such connection" carries the hint
+    TransMeta plain = copy( "people", "people_copy", "APPEND" );
+    Trans u = run( plain, new Variables() );
+    String log2 = KettleLogStore.getAppender().getBuffer( u.getLogChannelId(), true ).toString();
+    assertTrue( log2.contains( "(use Table input for database connections)" ), log2 );
+  }
 }
