@@ -3,6 +3,8 @@ package org.pentaho.helix.kettle.connectors.types;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import org.pentaho.helix.plugins.connector.ConnectorDescriptor;
 import org.pentaho.di.core.database.DatabaseMeta;
 import org.pentaho.helix.kettle.connectors.ConnectorBinding;
 import org.pentaho.helix.kettle.connectors.ReferenceUrls;
@@ -16,7 +18,55 @@ public final class ConnectorUrls {
   /** The attribute prefix of a connection's other connector settings: {@code HELIX_CONNECTOR.<property>}. */
   public static final String SETTING_PREFIX = "HELIX_CONNECTOR.";
 
+  /** Settings Kettle keeps in its own fields, or that are secrets: never passed as options. */
+  static final Set<String> FIELDS = Set.of( "host", "port", "database", "user", "password" );
+
   private ConnectorUrls() {
+  }
+
+  /**
+   * The connection's options for the driver: Kettle's own ({@code EXTRA_OPTION_<type>.<name>}) plus each of the
+   * connector's settings the URL template doesn't use, so that they always reach the driver, as on the server (where
+   * {@code ConnectorDialect.connectionProperties} does the same). A setting's value comes from the attribute
+   * {@code HELIX_CONNECTOR.<name>}, else from {@code <name>} (how the server saves it), else from the connector's default.
+   * An option the connection sets itself wins. Secrets are left out: without a server they have nowhere safe to come from.
+   * Kettle passes the options to the driver as connection properties ({@code DatabaseMeta.getConnectionProperties}).
+   */
+  public static Map<String, String> extraOptions( ConnectorBinding b, String pluginId, Map<String, String> own,
+                                                  Properties attributes ) {
+    Map<String, String> out = new HashMap<>( own == null ? Map.of() : own );
+    if ( b == null || pluginId == null ) {
+      return out;
+    }
+    Set<String> inUrl = b.placeholders();
+    for ( ConnectorDescriptor.Property p : b.descriptor().properties() ) {
+      if ( p.secret() || FIELDS.contains( p.name() ) || inUrl.contains( p.name() ) ) {
+        continue;
+      }
+      String key = pluginId + "." + p.name();
+      if ( out.containsKey( key ) ) {
+        continue;
+      }
+      String v = setting( attributes, p.name() );
+      if ( v == null && p.defaultValue() != null ) {
+        v = String.valueOf( p.defaultValue() );
+      }
+      if ( v != null && !v.isEmpty() ) {
+        out.put( key, v );
+      }
+    }
+    return out;
+  }
+
+  private static String setting( Properties attributes, String name ) {
+    if ( attributes == null ) {
+      return null;
+    }
+    String v = attributes.getProperty( SETTING_PREFIX + name );
+    if ( v == null || v.isEmpty() ) {
+      v = attributes.getProperty( name );
+    }
+    return v == null || v.isEmpty() ? null : v;
   }
 
   /**

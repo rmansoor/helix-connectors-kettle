@@ -44,6 +44,7 @@ def type_class(kt, base, name):
     kettles = "null" if kt == "GENERIC" else "ConnectorUrls.kettles( () -> super.getURL( hostname, port, databaseName ) )"
     return f'''package org.pentaho.helix.kettle.connectors.types;
 
+import java.util.Map;
 import org.pentaho.di.core.database.{base};
 import org.pentaho.helix.kettle.connectors.ConnectorBinding;
 import org.pentaho.helix.kettle.connectors.ConnectorType;
@@ -82,6 +83,17 @@ public class {name}Connector extends {base} implements ConnectorType {{
   public String getURL( String hostname, String port, String databaseName ) {{
     String kettles = {kettles};
     return ConnectorUrls.url( binding, getName(), kettles, hostname, port, databaseName, getAttributes() );
+  }}
+
+  /** The connector's settings reach the driver as connection properties, never in the URL (as on the server). */
+  @Override
+  public boolean supportsOptionsInURL() {{
+    return false;
+  }}
+
+  @Override
+  public Map<String, String> getExtraOptions() {{
+    return ConnectorUrls.extraOptions( binding, getPluginId(), super.getExtraOptions(), getAttributes() );
   }}
 }}
 '''

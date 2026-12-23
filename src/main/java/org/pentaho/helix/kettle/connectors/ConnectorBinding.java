@@ -1,8 +1,10 @@
 package org.pentaho.helix.kettle.connectors;
 
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.pentaho.helix.plugins.connector.ConnectorDescriptor;
@@ -68,6 +70,16 @@ public record ConnectorBinding( String typeId, ConnectorDescriptor descriptor ) 
     }
     m.appendTail( out );
     return out.toString();
+  }
+
+  /** The names of the settings the URL template uses. */
+  public Set<String> placeholders() {
+    Set<String> names = new LinkedHashSet<>();
+    Matcher m = PLACEHOLDER.matcher( descriptor.jdbc().urlTemplate() );
+    while ( m.find() ) {
+      names.add( m.group( 1 ) );
+    }
+    return names;
   }
 
   /** Whether the driver may be given {@code url}: it starts with one of the connector's URL prefixes. */

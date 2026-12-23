@@ -1,5 +1,6 @@
 package org.pentaho.helix.kettle.connectors.types;
 
+import java.util.Map;
 import org.pentaho.di.core.database.InformixDatabaseMeta;
 import org.pentaho.helix.kettle.connectors.ConnectorBinding;
 import org.pentaho.helix.kettle.connectors.ConnectorType;
@@ -38,5 +39,16 @@ public class InformixConnector extends InformixDatabaseMeta implements Connector
   public String getURL( String hostname, String port, String databaseName ) {
     String kettles = ConnectorUrls.kettles( () -> super.getURL( hostname, port, databaseName ) );
     return ConnectorUrls.url( binding, getName(), kettles, hostname, port, databaseName, getAttributes() );
+  }
+
+  /** The connector's settings reach the driver as connection properties, never in the URL (as on the server). */
+  @Override
+  public boolean supportsOptionsInURL() {
+    return false;
+  }
+
+  @Override
+  public Map<String, String> getExtraOptions() {
+    return ConnectorUrls.extraOptions( binding, getPluginId(), super.getExtraOptions(), getAttributes() );
   }
 }
