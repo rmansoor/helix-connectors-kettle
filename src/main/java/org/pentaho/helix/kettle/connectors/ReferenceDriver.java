@@ -37,7 +37,12 @@ public final class ReferenceDriver implements Driver {
       .orElseThrow( () -> new SQLException( "This connection reference can't be read", "08001" ) );
     ConnectorBinding binding = ConnectorTypes.binding( ref.typeId() )
       .orElseThrow( () -> new SQLException( "The connector type " + ref.typeId() + " isn't installed here", "08001" ) );
-    ConnectorRegistry.Connector connector = ConnectorTypes.connector( binding.connectorId() )
+    Optional<ConnectorRegistry.Connector> found = ConnectorTypes.connector( binding.connectorId() );
+    if ( found.isEmpty() ) {
+      // CWBA-772: on a worker, a connector waiting for its customer-installed driver gets it from the run's server
+      found = WorkerDrivers.fetch( binding.connectorId(), ref.run(), ref.name() );
+    }
+    ConnectorRegistry.Connector connector = found
       .orElseThrow( () -> new SQLException( "The connector " + binding.connectorId() + " isn't loaded", "08001" ) );
     Optional<ConnectionResolver> resolver = ref.name().isEmpty() ? Optional.empty() : ConnectorTypes.resolver( ref.run() );
     Optional<ConnectionResolver.Resolved> resolved;
