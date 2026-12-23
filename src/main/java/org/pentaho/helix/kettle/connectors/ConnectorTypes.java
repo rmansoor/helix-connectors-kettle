@@ -231,6 +231,33 @@ public final class ConnectorTypes {
     }
   }
 
+  /**
+   * Adds the connectors of a plugin fetched from the server that sent a run (CWBA-802), each under its own class loader,
+   * and registers their types with Kettle.
+   *
+   * @return whether connector type {@code typeId} is registered now
+   */
+  public static synchronized boolean addFetched( Path pluginFolder, String typeId, String server ) throws IOException {
+    if ( registered.containsKey( typeId ) ) {
+      return true;
+    }
+    if ( registry == null || !ownRegistry ) {
+      return false;
+    }
+    PluginRegistry kettle = PluginRegistry.getInstance();
+    ConnectorRegistry.Added added = registry.add( List.of( pluginFolder ) );
+    added.problems().forEach( p -> LOG.logError( "The connector " + p.connectorId() + " fetched from " + server
+      + " can't be used: " + p.message() ) );
+    for ( ConnectorRegistry.Connector c : added.loaded() ) {
+      if ( registerConnector( kettle, c.descriptor(), c.classLoader(), null ) ) {
+        LOG.logBasic( "The connector " + c.id() + " of plugin " + c.pluginId() + " was fetched from " + server
+          + " for a run; it loaded" );
+      }
+    }
+    DatabaseMeta.clearDatabaseInterfacesMap();
+    return registered.containsKey( typeId );
+  }
+
   /** Why a connector type that came from the server can no longer be used here, if it was taken back. */
   public static synchronized Optional<String> refused( String typeId ) {
     return Optional.ofNullable( refused.get( typeId ) );

@@ -43,6 +43,23 @@ folders separated by the path separator) to the server's `pentaho-solutions/syst
 - A connector whose driver the customer supplies keeps waiting for it here, and a run gets it from the server through
   its grant, as on any worker. The worker is not pointed at the server's `connector-drivers` folder.
 
+### A connector type a worker on another machine lacks (CWBA-802)
+
+When a run's pipeline names a connector type this worker doesn't have, the Tray plugin calls the Kettle extension
+point `HelixConnectorTypesMissing` before it gives up. `FetchMissingConnectors` then asks the Helix server that sent the
+run, with the run's grant, for the plugin that gives the type (`POST api/grants/v1/connectors`), and fetches its
+`connector.json` and lib jars.
+
+- **What the server gives:** only a plugin that is installed and in use there, and only when the run's grant covers a
+  connection of that connector. Each file must have the SHA-256 the server named, or nothing is kept.
+- **Where it goes:** `<KETTLE_HOME>/.kettle/helix-connectors/fetched/<server>/<plugin>-<version>-<checksums>/<plugin>`.
+  The connector loads under its own class loader, and the pipeline is loaded again.
+- **Plain http:** refused unless `HELIX_CONNECTOR_FETCH_ALLOW_HTTP=Y` is set on the worker (system property or
+  environment).
+- **When it is refused:** a plugin turned off or removed on the server is named as such in the run's reason.
+
+Customer-installed drivers keep their own path (CWBA-772).
+
 ### Connections by name
 
 A connection of a connector's type opens through a reference to its name. Where its details come from depends on
