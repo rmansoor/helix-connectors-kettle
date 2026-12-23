@@ -22,6 +22,27 @@ Built for Kettle helix/11.1 only. Apache License 2.0.
   `urlPrefixes`.
 - A connector that can't load is logged and left out; Kettle starts either way.
 
+### The server's connectors on its bundled worker (CWBA-799)
+
+A worker on the same machine as its server (the bundled Tray worker) can load the server's installed connectors
+instead of having copies of its own: set `HELIX_CONNECTOR_FOLDERS` (a system property or environment variable; several
+folders separated by the path separator) to the server's `pentaho-solutions/system`.
+
+- Only `<plugin>/connectors/<id>/connector.json` and that connector's `lib/*.jar` are read. Nothing else under the
+  server's folder is: it holds the server's secrets and settings.
+- A plugin the server turned off or is removing (`.helix-disabled`, `.plugin-manager-delete`, `.kettle-ignore`) gives
+  no connector.
+- A connector loads only when its files match the checksums its package installed (`.helix-files.sha256`, written by
+  the plugin manager). It is copied, checked, into the worker's own folder (`<KETTLE_HOME>/.kettle/helix-connectors/
+  server-copies/<pid>`) and loaded from there. A plugin installed by hand or before the checksums were kept loads
+  nothing here; install it again with the plugin manager.
+- Every `HELIX_CONNECTOR_RESCAN_SECONDS` (30 by default; 0 turns it off) the worker looks at the folders' listings and
+  marker files again, never at file contents. A plugin installed since is added. The types of a plugin turned off or
+  removed since are taken back, so new runs can't use them; runs already going keep their connections. A plugin turned
+  on again, or changed in place, applies at the worker's next start.
+- A connector whose driver the customer supplies keeps waiting for it here, and a run gets it from the server through
+  its grant, as on any worker. The worker is not pointed at the server's `connector-drivers` folder.
+
 ### Connections by name
 
 A connection of a connector's type opens through a reference to its name. Where its details come from depends on

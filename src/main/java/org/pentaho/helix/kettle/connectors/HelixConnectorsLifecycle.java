@@ -17,6 +17,9 @@ import org.pentaho.di.core.plugins.PluginFolderInterface;
  *
  * <p>Customer-supplied drivers come from {@code HELIX_CONNECTOR_DRIVERS} (a Kettle variable or system property), by
  * default {@code connector-drivers} next to the first plugins folder: one folder per connector id.
+ *
+ * <p>{@code HELIX_CONNECTOR_FOLDERS}: server folders whose installed plugins' connectors also load, checked (CWBA-799,
+ * {@link ServerConnectors}); {@code HELIX_CONNECTOR_RESCAN_SECONDS}: how often those are looked at again (30; 0: never).
  */
 @KettleLifecyclePlugin( id = "HelixConnectors", name = "Helix connectors" )
 public class HelixConnectorsLifecycle implements KettleLifecycleListener {
@@ -33,10 +36,17 @@ public class HelixConnectorsLifecycle implements KettleLifecycleListener {
       String d = Const.NVL( System.getProperty( DRIVERS ), System.getenv( DRIVERS ) );
       Path drivers = d != null && !d.isBlank() ? Path.of( d )
         : bases.isEmpty() ? null : bases.get( 0 ).resolveSibling( "connector-drivers" );
-      ConnectorTypes.register( bases, drivers );
+      // CWBA-799: the bundled worker also loads its server's installed connectors, checked
+      List<Path> serverFolders = ServerConnectors.configured( setting( ServerConnectors.FOLDERS ) );
+      int rescan = ServerConnectors.rescanSeconds( setting( ServerConnectors.RESCAN_SECONDS ) );
+      ConnectorTypes.register( bases, serverFolders, drivers, rescan );
     } catch ( Exception | LinkageError e ) {
       new LogChannel( "Helix connectors" ).logError( "Connector types couldn't be registered: " + e.getMessage(), e );
     }
+  }
+
+  private static String setting( String name ) {
+    return Const.NVL( System.getProperty( name ), System.getenv( name ) );
   }
 
   @Override
