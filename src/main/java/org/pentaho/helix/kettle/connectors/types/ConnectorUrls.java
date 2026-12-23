@@ -128,6 +128,11 @@ public final class ConnectorUrls {
     return url;
   }
 
+  /** Whether the connection uses Kettle's own URL for its type (the connector's driver accepts it). */
+  public static boolean isKettles( ConnectorBinding b, String kettles ) {
+    return b != null && kettles != null && b.accepts( kettles );
+  }
+
   /** How Kettle's own type builds the URL; some of them may throw. */
   @FunctionalInterface
   interface KettleUrl {
