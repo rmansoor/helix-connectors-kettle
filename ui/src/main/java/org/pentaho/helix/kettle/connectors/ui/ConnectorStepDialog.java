@@ -56,6 +56,11 @@ abstract class ConnectorStepDialog extends BaseStepDialog implements StepDialogI
     this.catalog = catalog.get();
   }
 
+  /** The dialog's window, while it is open. */
+  Shell window() {
+    return shell;
+  }
+
   /** Whether the step writes: the connections listed are the ones shared for writing. */
   protected abstract boolean writes();
 

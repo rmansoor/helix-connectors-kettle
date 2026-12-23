@@ -31,6 +31,12 @@ public class ConnectorInputDialog extends ConnectorStepDialog {
     this.input = (ConnectorInputMeta) in;
   }
 
+  ConnectorInputDialog( Shell parent, Object in, TransMeta transMeta, String stepname,
+         java.util.function.Supplier<java.util.Optional<ConnectorCatalog>> catalog ) {
+    super( parent, in, transMeta, stepname, catalog );
+    this.input = (ConnectorInputMeta) in;
+  }
+
   @Override
   protected boolean writes() {
     return false;

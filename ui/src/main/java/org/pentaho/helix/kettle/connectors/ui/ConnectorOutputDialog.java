@@ -29,6 +29,12 @@ public class ConnectorOutputDialog extends ConnectorStepDialog {
     this.output = (ConnectorOutputMeta) in;
   }
 
+  ConnectorOutputDialog( Shell parent, Object in, TransMeta transMeta, String stepname,
+         java.util.function.Supplier<java.util.Optional<ConnectorCatalog>> catalog ) {
+    super( parent, in, transMeta, stepname, catalog );
+    this.output = (ConnectorOutputMeta) in;
+  }
+
   @Override
   protected boolean writes() {
     return true;
