@@ -69,6 +69,13 @@ connection. Where the connection comes from:
 The connector itself must be installed where the step runs (the server's connectors inside the server, this plugin's
 folders elsewhere). A connection whose "Usable by workers" setting is off is refused outside the server.
 
+**Database (JDBC) connectors use Kettle's own database steps, not these two.** A JDBC connector's connection is a
+Kettle database connection of the connector's type, so read it with **Table input** and write it with **Table output**
+(append; tick "Truncate table" to replace the rows), **Insert/Update** (upsert on key columns) or **Synchronize after
+merge**. Those steps already handle each database's SQL. Choosing a database connection in Connector input or Connector
+output fails with a message that names the step to use instead, both when the transformation is checked and when it
+runs.
+
 ## Install
 
 Unzip `helix-connectors-kettle-<version>-plugin.zip` into Kettle's `plugins` folder, then install connector plugins'

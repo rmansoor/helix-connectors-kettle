@@ -200,6 +200,10 @@ public class ConnectorInputMeta extends BaseStepMeta implements StepMetaInterfac
     if ( connection == null || connection.isBlank() ) {
       remarks.add( new CheckResult( CheckResultInterface.TYPE_RESULT_ERROR, "Choose a connector connection", stepMeta ) );
     }
+    if ( DatabaseConnections.isDatabase( transMeta, connection ) ) {
+      remarks.add( new CheckResult( CheckResultInterface.TYPE_RESULT_ERROR, DatabaseConnections.message( connection, false ),
+        stepMeta ) );
+    }
     if ( table == null || table.isBlank() ) {
       remarks.add( new CheckResult( CheckResultInterface.TYPE_RESULT_ERROR, "Choose a table", stepMeta ) );
     }

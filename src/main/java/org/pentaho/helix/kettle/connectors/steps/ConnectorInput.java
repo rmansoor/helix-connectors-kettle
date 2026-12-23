@@ -35,7 +35,15 @@ public class ConnectorInput extends BaseStep implements StepInterface {
         TableRef table = KettleValues.table( environmentSubstitute( meta.getNamespace() ),
           environmentSubstitute( meta.getTable() ) );
         long limit = Const.toLong( environmentSubstitute( meta.getLimit() ), 0L );
-        data.open = NativeConnections.open( this, environmentSubstitute( meta.getConnection() ), Access.READ );
+        String name = environmentSubstitute( meta.getConnection() );
+        if ( DatabaseConnections.isDatabase( getTransMeta(), name ) ) {
+          throw new ConnectorException( ConnectorException.Reason.CONFIG, DatabaseConnections.message( name, false ) );
+        }
+        try {
+          data.open = NativeConnections.open( this, name, Access.READ );
+        } catch ( ConnectorException e ) {
+          throw DatabaseConnections.explain( e, getTransMeta(), name, false );
+        }
         data.rows = data.open.call( s -> s.read( table, new ReadRequest( meta.getColumns(), java.util.List.of(),
           Math.max( 0, limit ) ) ) );
         data.schema = data.rows.schema();
