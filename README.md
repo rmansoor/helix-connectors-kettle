@@ -48,6 +48,27 @@ Customer-supplied drivers (connectors with `"driver": {"source": "customer"}`) c
 `HELIX_CONNECTOR_DRIVERS` (system property or environment variable), by default `connector-drivers` next to the first
 plugins folder, one folder per connector id.
 
+### Connector input and Connector output (native connectors)
+
+Native connectors (not JDBC) get two steps:
+
+- **Connector input** reads a table of a connection, all of its columns or the ones named, optionally up to a number
+  of rows.
+- **Connector output** writes the incoming rows to a table: appended, replacing the table's rows, or upserted on the
+  key columns named, as the connector allows. The rows pass on unchanged.
+
+Both steps keep only the connection's name, the table and their options; never a setting or secret of the
+connection. Where the connection comes from:
+
+- **Inside the Helix server:** the server's native connections, for the user the transformation runs as. The
+  connection must be shared with that user for reading (input) or writing (output).
+- **On a Tray or Carte worker:** the server, through the run's grant, as the run's owner.
+- **In the PDI designer signed in to a Helix repository:** the server, as the signed-in user, with
+  `POST api/connectors/v1/connections/native`.
+
+The connector itself must be installed where the step runs (the server's connectors inside the server, this plugin's
+folders elsewhere). A connection whose "Usable by workers" setting is off is refused outside the server.
+
 ## Install
 
 Unzip `helix-connectors-kettle-<version>-plugin.zip` into Kettle's `plugins` folder, then install connector plugins'
