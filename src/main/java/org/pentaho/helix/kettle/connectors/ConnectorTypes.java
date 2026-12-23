@@ -60,6 +60,17 @@ public final class ConnectorTypes {
   private static Path lastDrivers;
   private static DelegatingDriver referenceDriver;
   private static final Runnable HOST_CHANGED = ConnectorTypes::hostChanged;
+  /** CWBA-799: the server folders whose plugins' connectors load here, and what their listing showed last. */
+  private static List<Path> lastServerFolders = List.of();
+  private static int lastRescanSeconds;
+  private static Map<String, ServerConnectors.Seen> lastSeen = Map.of();
+  /** This process's checked copies of the server's connectors, while loaded from server folders. */
+  private static Path copies;
+  /** The registered types that came from a server plugin, with that plugin's folder name. */
+  private static final Map<String, String> serverTypes = new TreeMap<>();
+  /** Types taken back because the server turned their plugin off or removed it, with why. */
+  private static final Map<String, String> refused = new TreeMap<>();
+  private static java.util.concurrent.ScheduledExecutorService rescans;
 
   private ConnectorTypes() {
   }
@@ -73,8 +84,22 @@ public final class ConnectorTypes {
    */
   public static synchronized Map<String, ConnectorBinding> register( List<Path> pluginBases, Path drivers )
     throws IOException {
+    return register( pluginBases, List.of(), drivers, 0 );
+  }
+
+  /**
+   * Like {@link #register(List, Path)}, and also loads the connectors of the plugins in the server folders
+   * {@code serverFolders} (CWBA-799, {@link ServerConnectors}): only connectors that pass their checks, from checked
+   * copies. Every {@code rescanSeconds} (0: never) the server folders' listings are looked at again: a plugin installed
+   * since is added, and the types of one turned off or removed are taken back for new runs.
+   */
+  public static synchronized Map<String, ConnectorBinding> register( List<Path> pluginBases, List<Path> serverFolders,
+                                                                     Path drivers, int rescanSeconds )
+    throws IOException {
     unregister();
     lastBases = List.copyOf( pluginBases );
+    lastServerFolders = List.copyOf( serverFolders );
+    lastRescanSeconds = rescanSeconds;
     lastDrivers = drivers;
     ConnectorHost.addListener( HOST_CHANGED );
     registerReferenceDriver();
@@ -83,11 +108,132 @@ public final class ConnectorTypes {
       registry = host.get();
       ownRegistry = false;
       LOG.logBasic( "Using the connectors of the host" );
-    } else {
-      registry = load( pluginBases, drivers );
-      ownRegistry = true;
+      return registerTypes();
     }
-    return registerTypes();
+    List<Path> bases = new ArrayList<>( pluginBases );
+    if ( !serverFolders.isEmpty() ) {
+      copies = ServerConnectors.copiesFolder( Path.of( org.pentaho.di.core.Const.getKettleDirectory(),
+        "helix-connectors", "server-copies" ) );
+      lastSeen = ServerConnectors.scan( serverFolders );
+      lastSeen.forEach( ( plugin, seen ) -> {
+        try {
+          ServerConnectors.copy( plugin, seen, copies );
+        } catch ( IOException e ) {
+          LOG.logError( "The connectors of server plugin " + plugin + " couldn't be copied: " + e.getMessage() );
+        }
+      } );
+      bases.add( copies );
+    }
+    registry = load( bases, drivers );
+    ownRegistry = true;
+    Map<String, ConnectorBinding> out = registerTypes();
+    noteServerTypes( registry.connectors().stream().map( c -> new Object[] { c.folder(), c.pluginId(),
+      c.descriptor() } ).toList() );
+    noteServerTypes( registry.waiting().stream().map( w -> new Object[] { w.folder(), w.pluginId(),
+      w.descriptor() } ).toList() );
+    if ( !serverFolders.isEmpty() && rescanSeconds > 0 ) {
+      rescans = java.util.concurrent.Executors.newSingleThreadScheduledExecutor( r -> {
+        Thread t = new Thread( r, "helix-connectors-rescan" );
+        t.setDaemon( true );
+        return t;
+      } );
+      rescans.scheduleWithFixedDelay( ConnectorTypes::rescan, rescanSeconds, rescanSeconds,
+        java.util.concurrent.TimeUnit.SECONDS );
+    }
+    return out;
+  }
+
+  /** Remembers which registered types came from the server's plugins (their folder is under the copies). */
+  private static void noteServerTypes( List<Object[]> found ) {
+    if ( copies == null ) {
+      return;
+    }
+    for ( Object[] f : found ) {
+      ConnectorDescriptor d = (ConnectorDescriptor) f[ 2 ];
+      String typeId = ConnectorBinding.of( d ).typeId();
+      if ( ( (Path) f[ 0 ] ).startsWith( copies ) && registered.containsKey( typeId ) ) {
+        serverTypes.put( typeId, (String) f[ 1 ] );
+      }
+    }
+  }
+
+  /**
+   * Looks at the server folders again (directory listings and marker files only). A plugin installed since is copied,
+   * checked and added; the types of a plugin turned off or removed since are taken back, so new runs can't use them,
+   * while runs already going keep the connections they opened. A plugin turned on again, or changed in place, applies
+   * at the next start.
+   */
+  static synchronized void rescan() {
+    if ( registry == null || !ownRegistry || copies == null ) {
+      return;
+    }
+    try {
+      Map<String, ServerConnectors.Seen> now = ServerConnectors.scan( lastServerFolders );
+      if ( now.equals( lastSeen ) ) {
+        return;
+      }
+      PluginRegistry kettle = PluginRegistry.getInstance();
+      for ( Map.Entry<String, ServerConnectors.Seen> was : lastSeen.entrySet() ) {
+        String plugin = was.getKey();
+        ServerConnectors.Seen is = now.get( plugin );
+        String why = is == null ? "its plugin " + plugin + " was removed from the server"
+          : is.skipped() && !was.getValue().skipped() ? "its plugin " + plugin + " was turned off on the server" : null;
+        if ( why != null ) {
+          takeBack( kettle, plugin, why );
+        } else if ( is != null && !is.equals( was.getValue() ) ) {
+          LOG.logBasic( "The server plugin " + plugin + " changed; its connectors change at this worker's next start" );
+        }
+      }
+      for ( Map.Entry<String, ServerConnectors.Seen> e : now.entrySet() ) {
+        if ( lastSeen.containsKey( e.getKey() ) ) {
+          continue;
+        }
+        Path folder = ServerConnectors.copy( e.getKey(), e.getValue(), copies );
+        if ( folder == null ) {
+          continue;
+        }
+        ConnectorRegistry.Added added = registry.add( List.of( folder ) );
+        added.problems().forEach( p -> LOG.logError( "The connector " + p.connectorId() + " in " + p.where()
+          + " can't be used: " + p.message() ) );
+        for ( ConnectorRegistry.Connector c : added.loaded() ) {
+          registerConnector( kettle, c.descriptor(), c.classLoader(), null );
+          noteServerTypes( List.<Object[]>of( new Object[] { c.folder(), c.pluginId(), c.descriptor() } ) );
+          LOG.logBasic( "The connector " + c.id() + " of server plugin " + e.getKey() + " was installed; it loaded" );
+        }
+        for ( ConnectorRegistry.Waiting w : added.waiting() ) {
+          if ( registerConnector( kettle, w.descriptor(), ConnectorTypes.class.getClassLoader(), null ) ) {
+            waitingTypes.add( ConnectorBinding.of( w.descriptor() ).typeId() );
+          }
+          noteServerTypes( List.<Object[]>of( new Object[] { w.folder(), w.pluginId(), w.descriptor() } ) );
+        }
+      }
+      lastSeen = now;
+      DatabaseMeta.clearDatabaseInterfacesMap();
+    } catch ( IOException | RuntimeException e ) {
+      LOG.logError( "The server's connectors couldn't be looked at again: " + e.getMessage(), e );
+    }
+  }
+
+  private static void takeBack( PluginRegistry kettle, String plugin, String why ) {
+    for ( Map.Entry<String, String> t : List.copyOf( serverTypes.entrySet() ) ) {
+      if ( !t.getValue().equals( plugin ) ) {
+        continue;
+      }
+      ConnectorDatabasePlugin p = registered.remove( t.getKey() );
+      if ( p != null ) {
+        kettle.removePlugin( DatabasePluginType.class, p );
+      }
+      waitingTypes.remove( t.getKey() );
+      serverTypes.remove( t.getKey() );
+      refused.put( t.getKey(), why );
+      LOG.logBasic( "Connector type " + t.getKey() + " is taken back for new runs: " + why
+        + "; runs already going keep their connections" );
+    }
+  }
+
+  /** Why a connector type that came from the server can no longer be used here, if it was taken back. */
+  public static synchronized Optional<String> refused( String typeId ) {
+    return Optional.ofNullable( refused.get( typeId ) );
   }
 
   private static ConnectorRegistry load( List<Path> pluginBases, Path drivers ) throws IOException {
@@ -121,31 +267,7 @@ public final class ConnectorTypes {
     PluginRegistry kettle = PluginRegistry.getInstance();
     Map<String, ConnectorBinding> out = new TreeMap<>();
     for ( ConnectorRegistry.Connector c : registry.connectors() ) {
-      ConnectorDescriptor d = c.descriptor();
-      if ( d.kind() != ConnectorDescriptor.Kind.JDBC ) {
-        continue; // native connectors get steps of their own (CWBA-624e)
-      }
-      ConnectorBinding b = ConnectorBinding.of( d );
-      if ( kettle.getPlugin( DatabasePluginType.class, b.typeId() ) != null ) {
-        LOG.logError( "The connector type " + b.typeId() + " is already registered; the connector " + d.id()
-          + " is left out" );
-        continue;
-      }
-      if ( !KettleTypes.known( b.kettleType() ) ) {
-        LOG.logBasic( "The connector " + d.id() + " names Kettle type " + b.kettleType()
-          + ", which has no SQL of its own here; it uses Kettle's generic SQL" );
-      }
-      ConnectorDatabasePlugin plugin = new ConnectorDatabasePlugin( b, c.classLoader() );
-      try {
-        if ( c.classLoader() instanceof URLClassLoader u ) {
-          kettle.addClassLoader( u, plugin );
-        }
-        kettle.registerPlugin( DatabasePluginType.class, plugin );
-        registered.put( b.typeId(), plugin );
-        out.put( b.typeId(), b );
-      } catch ( KettlePluginException e ) {
-        LOG.logError( "The connector " + d.id() + " couldn't be registered with Kettle: " + e.getMessage() );
-      }
+      registerConnector( kettle, c.descriptor(), c.classLoader(), out );
     }
     // CWBA-772: a connector waiting for its customer-installed driver still has its type, so a transformation that
     // uses it loads; on a worker the driver comes from the server when a run opens the connection
@@ -178,14 +300,67 @@ public final class ConnectorTypes {
     return out;
   }
 
+  /**
+   * Registers the type of one loaded JDBC connector with Kettle.
+   *
+   * @param out where the binding goes when registered, or null
+   * @return whether it was registered
+   */
+  private static boolean registerConnector( PluginRegistry kettle, ConnectorDescriptor d, ClassLoader loader,
+                                            Map<String, ConnectorBinding> out ) {
+    if ( d.kind() != ConnectorDescriptor.Kind.JDBC ) {
+      return false; // native connectors get steps of their own (CWBA-624e)
+    }
+    ConnectorBinding b = ConnectorBinding.of( d );
+    if ( kettle.getPlugin( DatabasePluginType.class, b.typeId() ) != null ) {
+      LOG.logError( "The connector type " + b.typeId() + " is already registered; the connector " + d.id()
+        + " is left out" );
+      return false;
+    }
+    if ( !KettleTypes.known( b.kettleType() ) ) {
+      LOG.logBasic( "The connector " + d.id() + " names Kettle type " + b.kettleType()
+        + ", which has no SQL of its own here; it uses Kettle's generic SQL" );
+    }
+    ConnectorDatabasePlugin plugin = new ConnectorDatabasePlugin( b, loader );
+    try {
+      if ( loader instanceof URLClassLoader u ) {
+        kettle.addClassLoader( u, plugin );
+      }
+      kettle.registerPlugin( DatabasePluginType.class, plugin );
+      registered.put( b.typeId(), plugin );
+      if ( out != null ) {
+        out.put( b.typeId(), b );
+      }
+      return true;
+    } catch ( KettlePluginException e ) {
+      LOG.logError( "The connector " + d.id() + " couldn't be registered with Kettle: " + e.getMessage() );
+      return false;
+    }
+  }
+
   /** Removes the types this class registered and closes the connectors' class loaders it loaded. */
   public static synchronized void unregister() {
     ConnectorHost.removeListener( HOST_CHANGED );
+    if ( rescans != null ) {
+      rescans.shutdownNow();
+      rescans = null;
+    }
     removeTypes();
     if ( registry != null && ownRegistry ) {
       registry.close();
     }
     registry = null;
+    serverTypes.clear();
+    refused.clear();
+    lastSeen = Map.of();
+    if ( copies != null ) {
+      try {
+        ServerConnectors.deleteTree( copies );
+      } catch ( IOException e ) {
+        LOG.logBasic( "The connector copies in " + copies + " couldn't all be deleted: " + e.getMessage() );
+      }
+      copies = null;
+    }
     if ( referenceDriver != null ) {
       try {
         DriverManager.deregisterDriver( referenceDriver );
@@ -214,7 +389,7 @@ public final class ConnectorTypes {
         removeTypes();
         registerTypes(); // connectors added to the same registry
       } else {
-        register( lastBases, lastDrivers );
+        register( lastBases, lastServerFolders, lastDrivers, lastRescanSeconds );
       }
     } catch ( IOException | RuntimeException e ) {
       LOG.logError( "The connector types couldn't follow the host's connectors: " + e.getMessage(), e );
