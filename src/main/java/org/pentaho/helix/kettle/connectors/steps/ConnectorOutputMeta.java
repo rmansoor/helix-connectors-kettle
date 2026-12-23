@@ -180,6 +180,15 @@ public class ConnectorOutputMeta extends BaseStepMeta implements StepMetaInterfa
     }
   }
 
+  /**
+   * The designer's dialog (CWBA-757), in helix-connectors-kettle-ui: installed in the designer only, next to this
+   * plugin's jar, so this plugin stays free of kettle-ui.
+   */
+  @Override
+  public String getDialogClassName() {
+    return "org.pentaho.helix.kettle.connectors.ui.ConnectorOutputDialog";
+  }
+
   @Override
   public StepInterface getStep( StepMeta stepMeta, StepDataInterface data, int copy, TransMeta transMeta, Trans trans ) {
     return new ConnectorOutput( stepMeta, data, copy, transMeta, trans );

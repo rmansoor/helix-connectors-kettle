@@ -95,8 +95,15 @@ jobs:
           HELIX_TEST_PG_DB: helix
           HELIX_TEST_PG_USER: helix
           HELIX_TEST_PG_PASSWORD: helix-ci-only
-        # -U: the cached Maven repository may hold an older helix-plugin-core snapshot
-        run: mvn -B -ntp -U verify
+        # -U: the cached Maven repository may hold an older helix-plugin-core snapshot. install, for ui/ below.
+        run: mvn -B -ntp -U install
+
+      # CWBA-757: the step dialogs for the PDI designer, a separate build against kettle-ui-swt (from pentaho-kettle
+      # helix/11.1, published by pentaho-platform's patched-libraries) and SWT for Linux from Maven Central.
+      - name: Build the designer dialogs (ui/)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mvn -B -ntp -U -f ui/pom.xml package
 
       - name: Generated types are up to date
         run: |
@@ -109,6 +116,7 @@ jobs:
           name: helix-connectors-kettle
           path: |
             target/*-plugin.zip
+            ui/target/helix-connectors-kettle-ui-*.jar
             target/surefire-reports/
             target/failsafe-reports/
           if-no-files-found: ignore

@@ -35,6 +35,7 @@ public final class ServerConnections implements ConnectionResolver, NativeConnec
   static final String NATIVE_PATH = "api/connectors/v1/connections/native";
   static final Duration TIMEOUT = Duration.ofSeconds( 15 );
 
+  private final URI base;
   private final URI endpoint;
   private final URI nativeEndpoint;
   private final Supplier<Optional<String>> authorization;
@@ -54,6 +55,7 @@ public final class ServerConnections implements ConnectionResolver, NativeConnec
   ServerConnections( String server, Supplier<Optional<String>> authorization, Supplier<Optional<String>> cookie,
                      HttpClient http ) {
     this.endpoint = endpoint( server );
+    this.base = URI.create( server.endsWith( "/" ) ? server : server + "/" );
     this.nativeEndpoint = endpoint.resolve( "native" );
     this.authorization = Objects.requireNonNull( authorization );
     this.cookie = Objects.requireNonNull( cookie );
@@ -72,6 +74,14 @@ public final class ServerConnections implements ConnectionResolver, NativeConnec
       throw new IllegalArgumentException( "the server URL must not carry a user" );
     }
     return base.resolve( PATH );
+  }
+
+  /**
+   * What the designer's step dialogs may list on this server (CWBA-757): the connector connections shared with the
+   * signed-in user, their tables, columns and first rows. Never a setting or a secret.
+   */
+  public ConnectorCatalog catalog() {
+    return new ConnectorCatalog( base, authorization, cookie, http );
   }
 
   /** Where the requests go, for messages. */

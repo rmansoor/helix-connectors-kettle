@@ -76,6 +76,27 @@ merge**. Those steps already handle each database's SQL. Choosing a database con
 output fails with a message that names the step to use instead, both when the transformation is checked and when it
 runs.
 
+### Their dialogs in the PDI designer (helix-connectors-kettle-ui)
+
+`ui/` is a separate build, so this plugin itself never needs kettle-ui or SWT. Copy
+`ui/target/helix-connectors-kettle-ui-<version>.jar` into the designer's `plugins/helix-connectors-kettle/` folder,
+next to this plugin's jar; Spoon loads the dialogs through the plugin's class loader. Workers and the server don't
+need it.
+
+Signed in to a Helix repository, the dialogs list what the server shares with you (data-access's
+`api/v2/connector-connections/shared`), never a setting or a secret:
+
+- **Connector input:** the connection (shared with you for reading), the table from the connection's browse (its
+  namespace filled in), the columns (**Get columns...**, all when empty), a row limit, and **Preview** of the first
+  rows from the server.
+- **Connector output:** the connection (shared with you for writing), the table, the write mode (only the modes the
+  connector declares: APPEND with `write`, REPLACE with `replace`, UPSERT with `upsert`) and, for UPSERT, the key
+  columns.
+
+Without a Helix repository the fields still take names and variables by hand.
+
+Build: `mvn install` here first, then `mvn package` in `ui/` (needs `kettle-ui-swt`).
+
 ## Install
 
 Unzip `helix-connectors-kettle-<version>-plugin.zip` into Kettle's `plugins` folder, then install connector plugins'
