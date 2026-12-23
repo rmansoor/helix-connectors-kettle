@@ -54,6 +54,8 @@ public final class ConnectorTypes {
   /** Whether {@link #registry} was loaded here, and so is closed here. */
   private static boolean ownRegistry;
   private static final Map<String, ConnectorDatabasePlugin> registered = new TreeMap<>();
+  /** The registered types whose connector waits for its customer-installed driver (CWBA-772). */
+  private static final java.util.Set<String> waitingTypes = new java.util.TreeSet<>();
   private static List<Path> lastBases = List.of();
   private static Path lastDrivers;
   private static DelegatingDriver referenceDriver;
@@ -145,8 +147,31 @@ public final class ConnectorTypes {
         LOG.logError( "The connector " + d.id() + " couldn't be registered with Kettle: " + e.getMessage() );
       }
     }
+    // CWBA-772: a connector waiting for its customer-installed driver still has its type, so a transformation that
+    // uses it loads; on a worker the driver comes from the server when a run opens the connection
+    for ( ConnectorRegistry.Waiting w : registry.waiting() ) {
+      ConnectorDescriptor d = w.descriptor();
+      if ( d.kind() != ConnectorDescriptor.Kind.JDBC ) {
+        continue;
+      }
+      ConnectorBinding b = ConnectorBinding.of( d );
+      if ( kettle.getPlugin( DatabasePluginType.class, b.typeId() ) != null ) {
+        continue;
+      }
+      ConnectorDatabasePlugin plugin = new ConnectorDatabasePlugin( b, ConnectorTypes.class.getClassLoader() );
+      try {
+        kettle.registerPlugin( DatabasePluginType.class, plugin );
+        registered.put( b.typeId(), plugin );
+        waitingTypes.add( b.typeId() );
+      } catch ( KettlePluginException e ) {
+        LOG.logError( "The connector " + d.id() + " couldn't be registered with Kettle: " + e.getMessage() );
+      }
+    }
     DatabaseMeta.clearDatabaseInterfacesMap();
     LOG.logBasic( out.isEmpty() ? "No connector types" : "Connector types: " + String.join( ", ", out.keySet() ) );
+    if ( !waitingTypes.isEmpty() ) {
+      LOG.logBasic( "Connector types waiting for their driver: " + String.join( ", ", waitingTypes ) );
+    }
     SLF4J.info( "Helix connectors for Kettle: {} connector type(s) from {}{}", out.size(),
       ownRegistry ? "Kettle's plugin folders" : "the host's connectors",
       out.isEmpty() ? "" : ": " + String.join( ", ", out.keySet() ) );
@@ -178,6 +203,7 @@ public final class ConnectorTypes {
       kettle.removePlugin( DatabasePluginType.class, p );
     }
     registered.clear();
+    waitingTypes.clear();
   }
 
   /** The host set new connectors or added some: the types follow. */
@@ -211,6 +237,61 @@ public final class ConnectorTypes {
     } catch ( SQLException e ) {
       LOG.logError( "The connection reference driver couldn't be registered: " + e.getMessage() );
     }
+  }
+
+  /** The descriptor of a connector that waits for its customer-installed driver here, by its id. */
+  public static synchronized Optional<ConnectorDescriptor> waiting( String connectorId ) {
+    if ( registry == null || !ownRegistry ) {
+      return Optional.empty(); // inside the server, the server's own drivers folder is the only source
+    }
+    return registry.waiting().stream().map( ConnectorRegistry.Waiting::descriptor )
+      .filter( d -> d.id().equals( connectorId ) ).findFirst();
+  }
+
+  /** Whether a registered type's connector waits for its customer-installed driver here. */
+  public static synchronized boolean waitingType( String typeId ) {
+    return waitingTypes.contains( typeId );
+  }
+
+  /** The folder customer-installed drivers are kept in here, one folder per connector id; empty if none is set. */
+  public static synchronized Optional<Path> drivers() {
+    return Optional.ofNullable( lastDrivers );
+  }
+
+  /**
+   * Loads a waiting connector whose driver files have just been put in the drivers folder, and gives its type the
+   * connector's class loader. Nothing else changes; connections already open stay open.
+   */
+  public static synchronized Optional<ConnectorRegistry.Connector> loadWaiting( String connectorId )
+    throws IOException {
+    if ( registry == null || !ownRegistry ) {
+      return Optional.empty();
+    }
+    Optional<ConnectorRegistry.Connector> loaded = registry.loadWaiting( connectorId );
+    if ( loaded.isEmpty() ) {
+      return loaded;
+    }
+    ConnectorBinding b = ConnectorBinding.of( loaded.get().descriptor() );
+    PluginRegistry kettle = PluginRegistry.getInstance();
+    ConnectorDatabasePlugin before = registered.remove( b.typeId() );
+    if ( before != null ) {
+      kettle.removePlugin( DatabasePluginType.class, before );
+    }
+    waitingTypes.remove( b.typeId() );
+    ConnectorDatabasePlugin plugin = new ConnectorDatabasePlugin( b, loaded.get().classLoader() );
+    try {
+      if ( loaded.get().classLoader() instanceof URLClassLoader u ) {
+        kettle.addClassLoader( u, plugin );
+      }
+      kettle.registerPlugin( DatabasePluginType.class, plugin );
+      registered.put( b.typeId(), plugin );
+    } catch ( KettlePluginException e ) {
+      throw new IOException( "the connector " + connectorId + " couldn't be registered with Kettle: "
+        + e.getMessage(), e );
+    }
+    DatabaseMeta.clearDatabaseInterfacesMap();
+    LOG.logBasic( "The connector " + connectorId + " has its driver now; connector type " + b.typeId() + " loaded" );
+    return loaded;
   }
 
   /** The binding of a registered connector type. */

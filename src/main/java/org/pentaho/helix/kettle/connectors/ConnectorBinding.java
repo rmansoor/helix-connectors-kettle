@@ -39,7 +39,9 @@ public record ConnectorBinding( String typeId, ConnectorDescriptor descriptor ) 
   }
 
   public String driverClass() {
-    return descriptor.jdbc().driverClass();
+    // CWBA-772: while the connector waits for its driver, Kettle loads the reference driver, which is here; opening the
+    // connection then brings the connector's driver from the run's server
+    return ConnectorTypes.waitingType( typeId ) ? ReferenceDriver.class.getName() : descriptor.jdbc().driverClass();
   }
 
   /** The Kettle type whose SQL this connector reuses, or {@code GENERIC}. */
