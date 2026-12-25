@@ -150,6 +150,9 @@ public final class ConnectorTypes {
     }
     for ( Object[] f : found ) {
       ConnectorDescriptor d = (ConnectorDescriptor) f[ 2 ];
+      if ( d.kind() != ConnectorDescriptor.Kind.JDBC ) {
+        continue; // CWBA-995: a native connector has no database type to note (its steps are its own, CWBA-624e)
+      }
       String typeId = ConnectorBinding.of( d ).typeId();
       if ( ( (Path) f[ 0 ] ).startsWith( copies ) && registered.containsKey( typeId ) ) {
         serverTypes.put( typeId, (String) f[ 1 ] );
@@ -470,8 +473,8 @@ public final class ConnectorTypes {
       return Optional.empty();
     }
     Optional<ConnectorRegistry.Connector> loaded = registry.loadWaiting( connectorId );
-    if ( loaded.isEmpty() ) {
-      return loaded;
+    if ( loaded.isEmpty() || loaded.get().descriptor().kind() != ConnectorDescriptor.Kind.JDBC ) {
+      return loaded; // a native connector has no database type to swap (CWBA-995)
     }
     ConnectorBinding b = ConnectorBinding.of( loaded.get().descriptor() );
     PluginRegistry kettle = PluginRegistry.getInstance();

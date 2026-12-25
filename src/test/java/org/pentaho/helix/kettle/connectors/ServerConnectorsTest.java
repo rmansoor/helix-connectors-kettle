@@ -58,7 +58,16 @@ class ServerConnectorsTest {
   /** A server plugin {@code connector-<id>} as the plugin manager installs it, with its files' checksums. */
   private Path serverPlugin( String id ) throws Exception {
     TestConnectors.jdbc( system, id, "H2", "org.h2.Driver", "jdbc:h2:{database}", "jdbc:h2:", h2 );
-    Path folder = system.resolve( "connector-" + id );
+    return installed( system.resolve( "connector-" + id ) );
+  }
+
+  /** A native server plugin {@code connector-<id>}, as BigQuery's (CWBA-995). */
+  private Path nativeServerPlugin( String id ) throws Exception {
+    TestConnectors.nativeKit( system, id );
+    return installed( system.resolve( "connector-" + id ) );
+  }
+
+  private static Path installed( Path folder ) throws Exception {
     Files.writeString( folder.resolve( "plugin.xml" ), "<plugin/>" );
     Map<String, String> sums = new TreeMap<>();
     try ( Stream<Path> w = Files.walk( folder ) ) {
@@ -110,6 +119,27 @@ class ServerConnectorsTest {
       "connector-srvpg/connectors/srvpg/lib/" + h2.getFileName() ), files( copies() ) );
     // the connector's class loader is over the copy, not the server's folder
     assertTrue( ConnectorTypes.connector( "srvpg" ).orElseThrow().folder().startsWith( copies() ) );
+  }
+
+  /**
+   * CWBA-995: a native connector among the server's (BigQuery) has no Kettle database type. Noting which types came
+   * from the server's plugins took every connector for a JDBC one, so the start-up threw "isn't a JDBC connector":
+   * the types after it weren't noted as the server's, and the look again wasn't scheduled.
+   */
+  @Test
+  void aNativeServerConnectorDoesntStopTheStartOrTheLookAgain() throws Exception {
+    nativeServerPlugin( "aaquery" );
+    Path pg = serverPlugin( "zzpg" );
+
+    Map<String, ConnectorBinding> types = register();
+
+    assertEquals( List.of( "CONNECTOR_ZZPG" ), List.copyOf( types.keySet() ) );
+    assertFalse( registered( "CONNECTOR_AAQUERY" ), "a native connector has no database type" );
+    assertTrue( ConnectorTypes.registry().connectors().stream().anyMatch( c -> c.id().equals( "aaquery" ) ),
+      "but it is loaded, for its own steps" );
+    Files.writeString( pg.resolve( ".helix-disabled" ), "" );
+    ConnectorTypes.rescan();
+    assertFalse( registered( "CONNECTOR_ZZPG" ), "noted as the server's, so taken back when turned off" );
   }
 
   @Test
