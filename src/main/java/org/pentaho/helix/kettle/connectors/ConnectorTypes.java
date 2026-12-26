@@ -56,6 +56,30 @@ public final class ConnectorTypes {
   private static final Map<String, ConnectorDatabasePlugin> registered = new TreeMap<>();
   /** The registered types whose connector waits for its customer-installed driver (CWBA-772). */
   private static final java.util.Set<String> waitingTypes = new java.util.TreeSet<>();
+  /** CWBA-998: Kettle's own plugins of the built-in types this class replaced, to put back. */
+  private static final Map<String, PluginInterface> replacedBuiltIns = new TreeMap<>();
+
+  /**
+   * CWBA-998: the built-in Kettle types a connector replaces inside the server, by type id. The same table as the
+   * platform's connections upgrade (pentaho-platform {@code ConnectionUpgrade.CONNECTOR_OF_TYPE}, CWBA-999): explicit,
+   * as several connectors share a Kettle type (POSTGRESQL is postgresql's, not alloydb's or cockroachdb's).
+   */
+  public static final Map<String, String> REPLACED_TYPES = Map.ofEntries(
+    Map.entry( "POSTGRESQL", "postgresql" ),
+    Map.entry( "GREENPLUM", "greenplum" ),
+    Map.entry( "REDSHIFT", "redshift" ),
+    Map.entry( "MSSQLNATIVE", "sqlserver" ),
+    Map.entry( "MSSQL", "sqlserver" ),
+    Map.entry( "AZURESQLDB", "azuresql" ),
+    Map.entry( "MYSQL", "mysql" ),
+    Map.entry( "MARIADB", "mariadb" ),
+    Map.entry( "SNOWFLAKEHV", "snowflake" ),
+    Map.entry( "GOOGLEBIGQUERY", "bigquery-jdbc" ),
+    Map.entry( "DATABRICKS", "databricks" ),
+    Map.entry( "SQLITE", "sqlite" ),
+    Map.entry( "EXASOL4", "exasol" ),
+    Map.entry( "VERTICA", "vertica" ),
+    Map.entry( "VERTICA5", "vertica" ) );
   private static List<Path> lastBases = List.of();
   private static Path lastDrivers;
   private static DelegatingDriver referenceDriver;
@@ -319,6 +343,7 @@ public final class ConnectorTypes {
         LOG.logError( "The connector " + d.id() + " couldn't be registered with Kettle: " + e.getMessage() );
       }
     }
+    replaceBuiltIns( kettle );
     DatabaseMeta.clearDatabaseInterfacesMap();
     LOG.logBasic( out.isEmpty() ? "No connector types" : "Connector types: " + String.join( ", ", out.keySet() ) );
     if ( !waitingTypes.isEmpty() ) {
@@ -409,6 +434,100 @@ public final class ConnectorTypes {
     }
     registered.clear();
     waitingTypes.clear();
+    // CWBA-998: Kettle's own built-in types come back
+    for ( PluginInterface own : replacedBuiltIns.values() ) {
+      try {
+        kettle.registerPlugin( DatabasePluginType.class, own );
+      } catch ( KettlePluginException e ) {
+        LOG.logError( "Kettle's own type " + own.getIds()[ 0 ] + " couldn't be put back: " + e.getMessage() );
+      }
+    }
+    replacedBuiltIns.clear();
+  }
+
+  /**
+   * CWBA-998: inside the server (the host's connectors), a connection of a built-in type a connector replaces
+   * ({@link #REPLACED_TYPES}) uses that connector: its driver, from the connector's class loader, and Kettle's own SQL
+   * for the type, under the type's own id, so a transformation and its XML don't change. When that connector isn't
+   * installed, such a connection fails with a message that names the connector to install, instead of finding a driver
+   * the server keeps for its own databases (PostgreSQL in tomcat/lib). The PDI designer and Carte keep Kettle's types
+   * and their own lib/ (CWDI-348). Other built-in types are left as they are.
+   */
+  private static void replaceBuiltIns( PluginRegistry kettle ) {
+    if ( ownRegistry || registry == null ) {
+      return;
+    }
+    List<String> used = new ArrayList<>();
+    List<String> missing = new ArrayList<>();
+    for ( Map.Entry<String, String> e : REPLACED_TYPES.entrySet() ) {
+      String type = e.getKey();
+      PluginInterface own = kettle.getPlugin( DatabasePluginType.class, type );
+      if ( own == null || own instanceof ConnectorDatabasePlugin ) {
+        continue;
+      }
+      Optional<ConnectorRegistry.Connector> c = registry.connector( e.getValue() )
+        .filter( k -> k.descriptor().kind() == ConnectorDescriptor.Kind.JDBC );
+      ConnectorDatabasePlugin plugin;
+      if ( c.isPresent() ) {
+        plugin = new ConnectorDatabasePlugin( new ConnectorBinding( type, c.get().descriptor() ),
+          c.get().classLoader() );
+      } else {
+        plugin = new ConnectorDatabasePlugin( new ConnectorBinding( type, missingConnector( e.getValue(), type ) ),
+          ConnectorTypes.class.getClassLoader() );
+      }
+      try {
+        kettle.removePlugin( DatabasePluginType.class, own );
+        if ( plugin.getClassLoader() instanceof URLClassLoader u ) {
+          kettle.addClassLoader( u, plugin );
+        }
+        kettle.registerPlugin( DatabasePluginType.class, plugin );
+        replacedBuiltIns.put( type, own );
+        registered.put( type, plugin );
+        if ( c.isPresent() ) {
+          used.add( type + " -> " + e.getValue() );
+        } else {
+          waitingTypes.add( type );
+          missing.add( type + " (" + e.getValue() + ")" );
+        }
+      } catch ( KettlePluginException ex ) {
+        LOG.logError( "Kettle's type " + type + " couldn't be given the connector " + e.getValue() + ": "
+          + ex.getMessage() );
+        try {
+          kettle.registerPlugin( DatabasePluginType.class, own );
+        } catch ( KettlePluginException again ) {
+          LOG.logError( "Kettle's own type " + type + " couldn't be put back: " + again.getMessage() );
+        }
+      }
+    }
+    if ( !used.isEmpty() ) {
+      LOG.logBasic( "Built-in types served by connectors: " + String.join( ", ", used ) );
+    }
+    if ( !missing.isEmpty() ) {
+      LOG.logBasic( "Built-in types whose connector isn't installed: " + String.join( ", ", missing ) );
+    }
+  }
+
+  /** Whether {@code typeId} is a built-in type this class gave a connector that isn't installed. */
+  public static synchronized Optional<String> missingConnectorOf( String typeId ) {
+    return replacedBuiltIns.containsKey( typeId ) && waitingTypes.contains( typeId )
+      ? Optional.ofNullable( REPLACED_TYPES.get( typeId ) ) : Optional.empty();
+  }
+
+  /** A stand-in descriptor for a connector that isn't installed: Kettle keeps the type's SQL; connecting is refused. */
+  private static ConnectorDescriptor missingConnector( String connectorId, String kettleType ) {
+    String json = """
+      {"descriptorVersion":1,"id":"%s","name":"%s (connector not installed)","category":"database","kind":"jdbc",
+       "jdbc":{"driverClass":"org.pentaho.helix.kettle.connectors.NotInstalled","urlTemplate":"jdbc:helix-not-installed:{database}",
+               "urlPrefixes":["jdbc:helix-not-installed:"],"kettleType":"%s"},
+       "properties":[{"name":"database","label":"Database","type":"string"}],
+       "capabilities":["read"]}
+      """.formatted( connectorId, connectorId, kettleType );
+    try {
+      return org.pentaho.helix.plugins.connector.ConnectorReader.read(
+        new com.fasterxml.jackson.databind.ObjectMapper().readTree( json ), "connector-not-installed" );
+    } catch ( Exception e ) {
+      throw new IllegalStateException( "the stand-in for connector " + connectorId + " couldn't be made", e );
+    }
   }
 
   /** The host set new connectors or added some: the types follow. */

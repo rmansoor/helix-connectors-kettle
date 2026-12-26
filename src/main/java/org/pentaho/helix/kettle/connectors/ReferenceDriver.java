@@ -38,6 +38,13 @@ public final class ReferenceDriver implements Driver {
     ConnectorBinding binding = ConnectorTypes.binding( ref.typeId() )
       .orElseThrow( () -> new SQLException( "The connector type " + ref.typeId() + " isn't installed here", "08001" ) );
     Optional<ConnectorRegistry.Connector> found = ConnectorTypes.connector( binding.connectorId() );
+    // CWBA-998: a connection of a built-in type whose connector isn't installed on this server
+    Optional<String> needed = found.isEmpty() ? ConnectorTypes.missingConnectorOf( ref.typeId() ) : Optional.empty();
+    if ( needed.isPresent() ) {
+      throw new SQLException( "The connection " + ( ref.name().isEmpty() ? "" : ref.name() + " " ) + "is of type "
+        + ref.typeId() + ", which the connector " + needed.get() + " replaces on this server; install it "
+        + "(Administration > Plugins)", "08001" );
+    }
     if ( found.isEmpty() ) {
       // CWBA-772: on a worker, a connector waiting for its customer-installed driver gets it from the run's server
       found = WorkerDrivers.fetch( binding.connectorId(), ref.run(), ref.name() );
