@@ -60,6 +60,38 @@ run, with the run's grant, for the plugin that gives the type (`POST api/grants/
 
 Customer-installed drivers keep their own path (CWBA-772).
 
+### Built-in types inside the server (CWBA-998)
+
+Kettle inside the Helix server has no JDBC driver of its own: none of the jars under
+`pentaho-solutions/system/kettle` registers or holds one. Its built-in types found their drivers in the server's
+`WEB-INF/lib` and `tomcat/lib`, and Helix 1.1 keeps only the platform's own there (CWBA-631). So inside the server, a
+connection of a built-in type that a connector replaces uses that connector (`ConnectorTypes.REPLACED_TYPES`, the same
+table as the platform's connections upgrade, CWBA-999):
+
+| Built-in type | Connector |
+|---|---|
+| POSTGRESQL | postgresql |
+| GREENPLUM | greenplum |
+| REDSHIFT | redshift |
+| MSSQLNATIVE, MSSQL | sqlserver |
+| AZURESQLDB | azuresql |
+| MYSQL | mysql |
+| MARIADB | mariadb |
+| SNOWFLAKEHV | snowflake |
+| GOOGLEBIGQUERY | bigquery-jdbc |
+| DATABRICKS | databricks |
+| SQLITE | sqlite |
+| EXASOL4 | exasol |
+| VERTICA, VERTICA5 | vertica |
+
+- The type keeps its id and Kettle's SQL for it (bulk loaders still see, for example, a `PostgreSQLDatabaseMeta`), and
+  takes the connector's driver from the connector's class loader. A transformation and its XML don't change.
+- When that connector isn't installed, connecting fails with "…the connector &lt;id&gt; replaces on this server; install
+  it (Administration > Plugins)". It never falls back to the PostgreSQL driver the server keeps for its own databases.
+- Other built-in types (Oracle, DB2, HSQLDB, H2, …) stay Kettle's own.
+- Only inside the server (the host's connectors). The PDI designer and Carte keep Kettle's types and their own `lib/`
+  (CWDI-348). When the server's connectors go, Kettle's own types come back.
+
 ### Connections by name
 
 A connection of a connector's type opens through a reference to its name. Where its details come from depends on
