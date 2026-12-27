@@ -60,26 +60,13 @@ public final class ConnectorTypes {
   private static final Map<String, PluginInterface> replacedBuiltIns = new TreeMap<>();
 
   /**
-   * CWBA-998: the built-in Kettle types a connector replaces inside the server, by type id. The same table as the
-   * platform's connections upgrade (pentaho-platform {@code ConnectionUpgrade.CONNECTOR_OF_TYPE}, CWBA-999): explicit,
-   * as several connectors share a Kettle type (POSTGRESQL is postgresql's, not alloydb's or cockroachdb's).
+   * CWBA-998: the built-in Kettle types a connector replaces inside the server, by type id: helix-plugin-core's one copy
+   * ({@link org.pentaho.helix.plugins.connector.BuiltInTypes}), which the platform's connections upgrade reads too
+   * (CWBA-999). Explicit, as several connectors share a Kettle type (POSTGRESQL is postgresql's, not alloydb's or
+   * cockroachdb's).
    */
-  public static final Map<String, String> REPLACED_TYPES = Map.ofEntries(
-    Map.entry( "POSTGRESQL", "postgresql" ),
-    Map.entry( "GREENPLUM", "greenplum" ),
-    Map.entry( "REDSHIFT", "redshift" ),
-    Map.entry( "MSSQLNATIVE", "sqlserver" ),
-    Map.entry( "MSSQL", "sqlserver" ),
-    Map.entry( "AZURESQLDB", "azuresql" ),
-    Map.entry( "MYSQL", "mysql" ),
-    Map.entry( "MARIADB", "mariadb" ),
-    Map.entry( "SNOWFLAKEHV", "snowflake" ),
-    Map.entry( "GOOGLEBIGQUERY", "bigquery-jdbc" ),
-    Map.entry( "DATABRICKS", "databricks" ),
-    Map.entry( "SQLITE", "sqlite" ),
-    Map.entry( "EXASOL4", "exasol" ),
-    Map.entry( "VERTICA", "vertica" ),
-    Map.entry( "VERTICA5", "vertica" ) );
+  public static final Map<String, String> REPLACED_TYPES =
+    org.pentaho.helix.plugins.connector.BuiltInTypes.CONNECTOR_OF_TYPE;
   private static List<Path> lastBases = List.of();
   private static Path lastDrivers;
   private static DelegatingDriver referenceDriver;

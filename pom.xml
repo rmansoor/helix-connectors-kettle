@@ -34,7 +34,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
     <kettle.version>11.1.0.0-SNAPSHOT</kettle.version>
-    <helix-plugin-core.version>0.1.0-SNAPSHOT</helix-plugin-core.version>
+    <helix-plugin-core.version>0.3.0-SNAPSHOT</helix-plugin-core.version>
     <junit.version>5.10.2</junit.version>
     <!-- Drivers the tests put in connector folders, never on the test class path. -->
     <h2.version>2.3.232</h2.version>
