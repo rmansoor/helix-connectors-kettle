@@ -142,7 +142,8 @@ class BuiltInTypesTest {
 
   @Test
   void theTableIsThePlatformsUpgradeTable() {
-    // the same entries as pentaho-platform's ConnectionUpgrade.CONNECTOR_OF_TYPE (CWBA-999)
+    // the one copy in helix-plugin-core that pentaho-platform's ConnectionUpgrade reads too (CWBA-999)
+    assertSame( org.pentaho.helix.plugins.connector.BuiltInTypes.CONNECTOR_OF_TYPE, ConnectorTypes.REPLACED_TYPES );
     assertEquals( "postgresql", ConnectorTypes.REPLACED_TYPES.get( "POSTGRESQL" ) );
     assertEquals( "sqlserver", ConnectorTypes.REPLACED_TYPES.get( "MSSQL" ) );
     assertEquals( "sqlserver", ConnectorTypes.REPLACED_TYPES.get( "MSSQLNATIVE" ) );
