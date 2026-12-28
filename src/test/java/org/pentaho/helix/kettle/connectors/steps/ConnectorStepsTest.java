@@ -214,6 +214,28 @@ class ConnectorStepsTest {
   }
 
   @Test
+  void aDataServiceScansPushDownNarrowsTheReadForThatRunOnly() throws Exception {
+    ConnectorHost.setNativeResolver( ( name, access ) -> "lake".equals( name ) ? Optional.of(
+      new NativeConnectionResolver.Resolved( "memkit", Map.of( "store", "pushdown" ), Map.of( "token", SECRET ) ) )
+      : Optional.empty() );
+    TransMeta meta = copy( "people", "people_some", "REPLACE" );
+    ConnectorInputMeta in = (ConnectorInputMeta) meta.findStep( "Connector input" ).getStepMetaInterface();
+    List<String> left = in.applyPushDown( "{\"step\":\"Connector input\",\"kind\":\"CONNECTOR_INPUT\","
+      + "\"columns\":[\"name\",\"id\"],\"filters\":[{\"column\":\"id\",\"op\":\"GE\",\"values\":[2]},"
+      + "{\"column\":\"score\",\"op\":\"IS_NULL\",\"values\":[]},"
+      + "{\"op\":\"OR\",\"terms\":[]}],\"limit\":5}", meta );
+    assertEquals( 1, left.size(), left.toString() );
+    assertEquals( 0, run( meta, new Variables() ).getErrors() );
+    List<Object[]> got = rows( new Variables(), "people_some" );
+    assertEquals( 1, got.size(), "id >= 2 and no score: Grace only" );
+    assertEquals( List.of( 3L, "Grace" ), List.of( got.get( 0 ) ), "the table's column order, only the scan's columns" );
+    // the filters and limit never reach the saved transformation
+    String xml = meta.getXML();
+    assertFalse( xml.contains( "GE" ) || xml.contains( "IS_NULL" ), xml );
+    assertTrue( xml.contains( "<limit>0</limit>" ), "the step's own limit is unchanged" );
+  }
+
+  @Test
   void stepsSavedBeforeTheirOwnTagStillFindTheirConnectionAndSaveTheNewTag() throws Exception {
     String old = "<step><name>s</name><connection>lake</connection><table>people</table></step>";
     String both = "<step><name>s</name><connector_connection>lake</connector_connection><connection>other</connection></step>";

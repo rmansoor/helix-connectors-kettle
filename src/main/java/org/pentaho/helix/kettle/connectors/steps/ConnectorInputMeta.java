@@ -48,6 +48,9 @@ public class ConnectorInputMeta extends BaseStepMeta implements StepMetaInterfac
   private List<String> columns = new ArrayList<>();
   /** At most this many rows (variables allowed); 0 or blank for all. */
   private String limit;
+  /** A data service scan's filters and limit for this run only (CWDI-511): not saved, not in the XML. */
+  private transient List<org.pentaho.helix.connector.spi.Filter> scanFilters = List.of();
+  private transient long scanLimit;
 
   public String getConnection() {
     return connection;
@@ -79,6 +82,36 @@ public class ConnectorInputMeta extends BaseStepMeta implements StepMetaInterfac
 
   public void setColumns( List<String> columns ) {
     this.columns = columns == null ? new ArrayList<>() : new ArrayList<>( columns );
+  }
+
+  /**
+   * Hands this read a Helix Data Services scan's push-down (CWDI-511): the scan's worker calls it on its own copy of
+   * the transformation before the run, by name, since it can't link this plugin. Fewer columns replace the step's
+   * column list; the filters and the limit apply to this run only and are never saved.
+   *
+   * @param json  the scan's push-down for this step
+   * @param space the transformation, for the connection's name
+   * @return each part not handed over, without its values; empty when every filter will be applied by the read
+   */
+  public List<String> applyPushDown( String json, VariableSpace space ) {
+    TableSchema schema = describe( space );
+    ConnectorPushDown.Result r = ConnectorPushDown.of( json, schema, columns );
+    if ( r.columns() != null ) {
+      columns = new ArrayList<>( r.columns() );
+    }
+    scanFilters = List.copyOf( r.filters() );
+    scanLimit = r.limit();
+    return r.leftOut();
+  }
+
+  /** The scan's filters for this run (CWDI-511); empty outside a data service scan. */
+  List<org.pentaho.helix.connector.spi.Filter> scanFilters() {
+    return scanFilters;
+  }
+
+  /** The scan's row limit for this run, or 0. */
+  long scanLimit() {
+    return scanLimit;
   }
 
   public String getLimit() {

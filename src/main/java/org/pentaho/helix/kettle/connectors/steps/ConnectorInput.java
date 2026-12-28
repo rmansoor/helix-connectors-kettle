@@ -44,8 +44,12 @@ public class ConnectorInput extends BaseStep implements StepInterface {
         } catch ( ConnectorException e ) {
           throw DatabaseConnections.explain( e, getTransMeta(), name, false );
         }
-        data.rows = data.open.call( s -> s.read( table, new ReadRequest( meta.getColumns(), java.util.List.of(),
-          Math.max( 0, limit ) ) ) );
+        // A data service scan's push-down (CWDI-511) adds its filters and may lower the limit, for this run only.
+        long own = Math.max( 0, limit );
+        long scan = meta.scanLimit();
+        long most = own == 0 ? scan : scan == 0 ? own : Math.min( own, scan );
+        data.rows = data.open.call( s -> s.read( table, new ReadRequest( meta.getColumns(), meta.scanFilters(),
+          most ) ) );
         data.schema = data.rows.schema();
         data.outputRowMeta = new RowMeta();
         for ( Column c : data.schema.columns() ) {
