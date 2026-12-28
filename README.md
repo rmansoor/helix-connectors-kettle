@@ -136,6 +136,21 @@ connection. Where the connection comes from:
 - **In the PDI designer signed in to a Helix repository:** the server, as the signed-in user, with
   `POST api/connectors/v1/connections/native`.
 
+**In a Helix data service scan (CWDI-511)**, the Tray worker hands the Connector input that feeds the service the
+scan's columns, filters and row limit before the run, through the step's `applyPushDown(json, variables)`. The read
+then asks the connector for only those columns and adds the filters (combined with AND) to its request, and the
+smaller of the step's own limit and the scan's. A connector returns exactly the rows a request asks for, pushing to
+its source what it can and filtering the rest itself. Left to the data services engine, and named in the worker's log
+without their values:
+
+- OR filters and prefix matches (a connector read takes AND and plain comparisons only);
+- a value that doesn't convert exactly to the column's type (2.5 on a whole-number column, times, binary);
+- `<>`, `<`, `<=`, `>`, `>=` on text, because a source may compare text by a case- or accent-insensitive collation;
+- the row limit when a text filter was handed over, because such a source may return extra rows the engine drops.
+
+The engine applies the whole query to the rows anyway; what is left out costs speed, never correctness. The
+filters and limit are for that run only and are never saved with the transformation.
+
 The connector itself must be installed where the step runs (the server's connectors inside the server, this plugin's
 folders elsewhere). A connection whose "Usable by workers" setting is off is refused outside the server.
 
