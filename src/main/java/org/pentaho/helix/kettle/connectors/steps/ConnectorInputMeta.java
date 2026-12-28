@@ -1,5 +1,6 @@
 package org.pentaho.helix.kettle.connectors.steps;
 
+import com.crosswalkdata.helix.connectors.kettle.ConnectorPushDown;
 import java.util.ArrayList;
 import java.util.List;
 import org.pentaho.di.core.CheckResult;

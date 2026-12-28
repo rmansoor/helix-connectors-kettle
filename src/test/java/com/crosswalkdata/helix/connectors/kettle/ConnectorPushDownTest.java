@@ -1,4 +1,4 @@
-package org.pentaho.helix.kettle.connectors.steps;
+package com.crosswalkdata.helix.connectors.kettle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
