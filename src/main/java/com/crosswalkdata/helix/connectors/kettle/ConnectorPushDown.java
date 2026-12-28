@@ -1,4 +1,4 @@
-package org.pentaho.helix.kettle.connectors.steps;
+package com.crosswalkdata.helix.connectors.kettle;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
