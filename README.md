@@ -40,6 +40,10 @@ folders separated by the path separator) to the server's `pentaho-solutions/syst
   marker files again, never at file contents. A plugin installed since is added. The types of a plugin turned off or
   removed since are taken back, so new runs can't use them; runs already going keep their connections. A plugin turned
   on again, or changed in place, applies at the worker's next start.
+- `HELIX_CONNECTOR_PLUGINS` (CWDI-392, optional): only these plugin folders are looked at, so the worker needn't be able
+  to list the server folders, as when it runs under its own account. Plugin folder names separated by commas, or
+  `@<file>` with one name per line (`#` starts a comment), read again at each look so the list can change while the
+  worker runs. Unset, every plugin folder is listed, as before.
 - A connector whose driver the customer supplies keeps waiting for it here, and a run gets it from the server through
   its grant, as on any worker. The worker is not pointed at the server's `connector-drivers` folder.
 

@@ -53,6 +53,7 @@ class ServerConnectorsTest {
   void done() {
     ConnectorTypes.unregister();
     System.clearProperty( "KETTLE_HOME" );
+    System.clearProperty( ServerConnectors.PLUGINS );
   }
 
   /** A server plugin {@code connector-<id>} as the plugin manager installs it, with its files' checksums. */
@@ -206,5 +207,52 @@ class ServerConnectorsTest {
     assertEquals( 0, ServerConnectors.rescanSeconds( "0" ) );
     assertEquals( 0, ServerConnectors.rescanSeconds( "-5" ) );
     assertEquals( 30, ServerConnectors.rescanSeconds( "soon" ) );
+  }
+
+  /** CWDI-392: a worker under its own account is told which plugins to look at, and never lists the server folder. */
+  @Test
+  void onlyTheNamedPluginsLoad() throws Exception {
+    serverPlugin( "onepg" );
+    serverPlugin( "twopg" );
+    System.setProperty( ServerConnectors.PLUGINS, "connector-onepg, connector-nopg" );
+
+    register();
+
+    assertTrue( registered( "CONNECTOR_ONEPG" ) );
+    assertFalse( registered( "CONNECTOR_TWOPG" ) );
+  }
+
+  @Test
+  void namedPluginsAreFoundInAFolderThatCantBeListed() throws Exception {
+    org.junit.jupiter.api.Assumptions.assumeTrue( java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains( "posix" ) );
+    serverPlugin( "onepg" );
+    serverPlugin( "twopg" );
+    Files.setPosixFilePermissions( system, java.nio.file.attribute.PosixFilePermissions.fromString( "-wx------" ) );
+    try {
+      assertEquals( List.of( "connector-onepg" ), List.copyOf( ServerConnectors.scan( List.of( system ), List.of( "connector-onepg" ) ).keySet() ) );
+      assertTrue( ServerConnectors.scan( List.of( system ), null ).isEmpty(), "listing it is refused" );
+    } finally {
+      Files.setPosixFilePermissions( system, java.nio.file.attribute.PosixFilePermissions.fromString( "rwx------" ) );
+    }
+  }
+
+  @Test
+  void aListFileIsReadAgainAtEachLook() throws Exception {
+    serverPlugin( "onepg" );
+    serverPlugin( "twopg" );
+    Path list = Files.writeString( work.resolve( "connector-plugins.txt" ), "# written by the launcher\nconnector-onepg\n" );
+    assertEquals( List.of( "connector-onepg" ), List.copyOf( ServerConnectors.scan( List.of( system ), ServerConnectors.plugins( "@" + list ) ).keySet() ) );
+    Files.writeString( list, "connector-onepg\nconnector-twopg\n" );
+    assertEquals( List.of( "connector-onepg", "connector-twopg" ),
+      List.copyOf( ServerConnectors.scan( List.of( system ), ServerConnectors.plugins( "@" + list ) ).keySet() ) );
+  }
+
+  @Test
+  void pluginSettings() {
+    assertNull( ServerConnectors.plugins( null ) );
+    assertNull( ServerConnectors.plugins( " " ) );
+    assertEquals( List.of( "a", "b" ), ServerConnectors.plugins( "a, b,a," ) );
+    assertEquals( List.of( "ok" ), ServerConnectors.plugins( "../up,.hidden,ok,a/b,c\\d" ) );
+    assertEquals( List.of(), ServerConnectors.plugins( "@" + work.resolve( "missing.txt" ) ), "an unreadable list names nothing" );
   }
 }
