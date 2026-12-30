@@ -6,6 +6,6 @@
 <registry-extensions>
   <registry-extension id="HelixConnectorTypes">
     <description>Helix connector types</description>
-    <classname>org.pentaho.helix.kettle.connectors.ConnectorRegistryExtension</classname>
+    <classname>com.crosswalkdata.helix.connectors.kettle.ConnectorRegistryExtension</classname>
   </registry-extension>
 </registry-extensions>
