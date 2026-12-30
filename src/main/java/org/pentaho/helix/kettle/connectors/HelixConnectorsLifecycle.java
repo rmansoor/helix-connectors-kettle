@@ -20,6 +20,7 @@ import org.pentaho.di.core.plugins.PluginFolderInterface;
  *
  * <p>{@code HELIX_CONNECTOR_FOLDERS}: server folders whose installed plugins' connectors also load, checked (CWBA-799,
  * {@link ServerConnectors}); {@code HELIX_CONNECTOR_RESCAN_SECONDS}: how often those are looked at again (30; 0: never).
+ * {@code HELIX_CONNECTOR_PLUGINS}: only these plugin folders of them, so the folders needn't be listable (CWDI-392).
  */
 @KettleLifecyclePlugin( id = "HelixConnectors", name = "Helix connectors" )
 public class HelixConnectorsLifecycle implements KettleLifecycleListener {

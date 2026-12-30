@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.pentaho.di.core.Const;
 import org.pentaho.di.core.logging.LogChannel;
 import org.pentaho.di.core.logging.LogChannelInterface;
 import org.pentaho.helix.plugins.connector.ConnectorDescriptor;
@@ -33,6 +34,12 @@ final class ServerConnectors {
    * or system property, or the environment. The bundled worker gets the server's {@code pentaho-solutions/system}.
    */
   static final String FOLDERS = "HELIX_CONNECTOR_FOLDERS";
+  /**
+   * The plugin folder names to look at in those folders (CWDI-392), so a worker under its own account needn't be able to
+   * list them: separated by commas, or {@code @<file>} with one name per line, read again at each check. Unset: every
+   * plugin folder is listed, as before.
+   */
+  static final String PLUGINS = "HELIX_CONNECTOR_PLUGINS";
   /** How often, in seconds, those folders are checked for plugins installed, turned off or removed; 0: never. */
   static final String RESCAN_SECONDS = "HELIX_CONNECTOR_RESCAN_SECONDS";
   static final int DEFAULT_RESCAN_SECONDS = 30;
@@ -53,28 +60,83 @@ final class ServerConnectors {
    * and marker files only: no file is read. A name found in two server folders keeps the first.
    */
   static Map<String, Seen> scan( List<Path> serverFolders ) {
+    return scan( serverFolders, plugins( Const.NVL( System.getProperty( PLUGINS ), System.getenv( PLUGINS ) ) ) );
+  }
+
+  /**
+   * The same, for only the named plugin folders when {@code names} isn't null (CWDI-392): the server folders themselves
+   * are then never listed.
+   */
+  static Map<String, Seen> scan( List<Path> serverFolders, List<String> names ) {
     Map<String, Seen> out = new TreeMap<>();
     for ( Path base : serverFolders ) {
       if ( !Files.isDirectory( base ) ) {
         continue;
       }
-      try ( DirectoryStream<Path> s = Files.newDirectoryStream( base ) ) {
-        for ( Path p : s ) {
-          String name = p.getFileName().toString();
-          Path connectors = p.resolve( ConnectorDescriptor.FOLDER );
-          if ( name.startsWith( "." ) || out.containsKey( name )
-            || !Files.isDirectory( connectors, LinkOption.NOFOLLOW_LINKS ) ) {
-            continue;
+      try {
+        if ( names != null ) {
+          for ( String name : names ) {
+            look( base.resolve( name ), out );
           }
-          boolean skipped = SKIP_MARKERS.stream().anyMatch( m -> Files.exists( p.resolve( m ),
-            LinkOption.NOFOLLOW_LINKS ) );
-          out.put( name, new Seen( p, skipped, skipped ? List.of() : folders( connectors ) ) );
+          continue;
+        }
+        try ( DirectoryStream<Path> s = Files.newDirectoryStream( base ) ) {
+          for ( Path p : s ) {
+            look( p, out );
+          }
         }
       } catch ( IOException e ) {
         LOG.logError( "The server folder " + base + " couldn't be listed: " + e.getMessage() );
       }
     }
     return out;
+  }
+
+  private static void look( Path p, Map<String, Seen> out ) throws IOException {
+    String name = p.getFileName().toString();
+    Path connectors = p.resolve( ConnectorDescriptor.FOLDER );
+    if ( name.startsWith( "." ) || out.containsKey( name ) || !Files.isDirectory( connectors, LinkOption.NOFOLLOW_LINKS ) ) {
+      return;
+    }
+    boolean skipped = SKIP_MARKERS.stream().anyMatch( m -> Files.exists( p.resolve( m ), LinkOption.NOFOLLOW_LINKS ) );
+    out.put( name, new Seen( p, skipped, skipped ? List.of() : folders( connectors ) ) );
+  }
+
+  /**
+   * The plugin folder names from {@value #PLUGINS}; null when it isn't set, so every plugin folder is listed. A name
+   * that isn't a plain folder name is logged and left out. A list file that can't be read gives no names.
+   */
+  static List<String> plugins( String value ) {
+    if ( value == null || value.isBlank() ) {
+      return null;
+    }
+    List<String> raw;
+    String v = value.trim();
+    if ( v.startsWith( "@" ) ) {
+      try {
+        raw = Files.readAllLines( Path.of( v.substring( 1 ) ), java.nio.charset.StandardCharsets.UTF_8 );
+      } catch ( IOException | RuntimeException e ) {
+        LOG.logError( "The connector plugin list " + v.substring( 1 ) + " couldn't be read: " + e.getMessage() );
+        return List.of();
+      }
+    } else {
+      raw = List.of( v.split( "," ) );
+    }
+    List<String> out = new ArrayList<>();
+    for ( String r : raw ) {
+      String name = r.trim();
+      if ( name.isEmpty() || name.startsWith( "#" ) ) {
+        continue;
+      }
+      if ( name.startsWith( "." ) || name.contains( "/" ) || name.contains( "\\" ) || name.contains( java.io.File.separator ) ) {
+        LOG.logError( "\"" + name + "\" in " + PLUGINS + " isn't a plugin folder name; it is left out" );
+        continue;
+      }
+      if ( !out.contains( name ) ) {
+        out.add( name );
+      }
+    }
+    return List.copyOf( out );
   }
 
   private static List<String> folders( Path connectors ) throws IOException {
