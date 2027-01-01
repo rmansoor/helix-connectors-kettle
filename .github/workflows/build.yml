@@ -20,7 +20,42 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A pull request that touches only documentation (docs/, *.md in the repository root, LICENSES/, LICENSE, NOTICE,
+  # .gitignore) does not need the build (CWDI-608). The build jobs are skipped then, and the "helix-connectors-kettle gate" job below still
+  # reports, so it can be a required check (a skipped workflow or job would leave a required check pending). Pushes,
+  # manual runs always build.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      # A pull request is checked out as its merge commit; its first parent is the base branch, so the diff of the two
+      # is what the pull request changes. Needs contents: read only.
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+      - id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git diff --name-only HEAD^1 HEAD)
+            echo "$files"
+            # An empty list (for example a merge with no change) builds.
+            if [ -n "$files" ] && ! echo "$files" | grep -qvE '^(docs/|LICENSES/)|^[^/]*\.md$|^(LICENSE|LICENSE\.txt|NOTICE|\.gitignore)$'; then
+              code=false
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "build needed: $code" >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -194,3 +229,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: mvn -B -ntp -U -DskipTests deploy
+
+  # The one check to require in branch protection: green when the build passed, or was skipped because only
+  # documentation changed. Red when a build job failed or was cancelled, or when the change detection failed.
+  gate:
+    name: helix-connectors-kettle gate
+    if: always()
+    needs: [changes, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CODE: ${{ needs.changes.outputs.code }}
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "changes=$CHANGES code=$CODE"
+          [ "$CHANGES" = success ] || { echo "::error::Change detection failed."; exit 1; }
+          if [ "$CODE" = true ]; then
+            [ "$BUILD" = success ] || { echo "::error::The build job is $BUILD."; exit 1; }
+          fi
